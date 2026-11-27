@@ -1,0 +1,39 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ patient.name }} — Patient Detail{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ patient.name }} ({{ patient.state }})</h2>
+  <p>
+    Language: <strong>{{ patient.primary_language }}</strong> |
+    Criticality: <strong>{{ patient.criticality_tier }} ({{ patient.criticality_score }}/100)</strong> |
+    Adaptive Difficulty: <strong>Level {{ patient.current_difficulty }}/5</strong>
+  </p>
+  <a href="{% url 'portal_home' %}">← Back to Portal</a>
+</div>
+
+<div class="card">
+  <h3>Recent Cognitive Sessions ({{ sessions|length }})</h3>
+  {% if sessions %}
+    <ul>
+      {% for s in sessions %}
+        <li>{{ s.game_type }} — Accuracy: <strong>{{ s.accuracy_pct }}%</strong> (Difficulty {{ s.difficulty_played }}/5)</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No sessions recorded yet.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h3>Mailtrap Alerts ({{ alerts|length }})</h3>
+  {% if alerts %}
+    <ul>
+      {% for a in alerts %}
+        <li><strong>{{ a.title }}</strong> ({{ a.delivery_status }}) — {{ a.summary }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No alerts triggered for this patient.</p>
+  {% endif %}
+</div>
+{% endblock %}

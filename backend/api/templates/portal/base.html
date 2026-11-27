@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AitaCare NER — Django Portal{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f8f6f1; color: #1c2421; margin: 0; }
+    header { background: #1f6f5b; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header a { color: #fff; text-decoration: none; font-weight: 600; margin-left: 16px; }
+    .container { max-width: 1040px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border: 1px solid #dfd8cb; border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .input { width: 100%; padding: 9px 11px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; margin-bottom: 10px; }
+    .btn { background: #1f6f5b; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: #e6f2ee; color: #155243; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>AitaCare NER — Django Clinical Portal</strong></div>
+    <nav>
+      {% if portal_user %}
+        <span>Hello, {{ portal_user.name }}</span>
+        <a href="{% url 'portal_home' %}">Dashboard</a>
+        <a href="{% url 'portal_alerts_year' 2026 %}">2026 Alerts</a>
+        <a href="{% url 'portal_logout' %}">Logout</a>
+      {% else %}
+        <a href="{% url 'portal_login' %}">Login</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

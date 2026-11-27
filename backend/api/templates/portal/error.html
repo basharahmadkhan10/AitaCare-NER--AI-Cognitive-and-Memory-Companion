@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}
+{% block title %}Error {{ code }} — AitaCare NER{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Error {{ code }}</h2>
+  <p>{{ message }}</p>
+  <a href="{% url 'portal_home' %}" class="btn">Return Home</a>
+</div>
+{% endblock %}

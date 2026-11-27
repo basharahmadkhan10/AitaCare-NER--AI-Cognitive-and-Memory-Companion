@@ -1,0 +1,15 @@
+{% extends "portal/base.html" %}
+{% block title %}Login — AitaCare NER Portal{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 440px; margin: 40px auto;">
+  <h2>Django Portal Login</h2>
+  {% if error %}
+    <p style="color: #b91c1c; font-weight: 600;">{{ error }}</p>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn">Sign In</button>
+  </form>
+</div>
+{% endblock %}

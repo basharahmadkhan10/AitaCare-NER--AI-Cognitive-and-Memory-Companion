@@ -1,0 +1,20 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ year }} Alerts — AitaCare NER{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Mailtrap AI Alerts for Year {{ year }}</h2>
+  {% if alerts %}
+    <ul>
+      {% for a in alerts %}
+        <li>
+          <strong>{{ a.title }}</strong> [{{ a.alert_type }}] — {{ a.summary }}
+          <br /><small>Recipients: {{ a.recipients|join:", " }} | Status: {{ a.delivery_status }}</small>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No alerts found for {{ year }}.</p>
+  {% endif %}
+  <a href="{% url 'portal_home' %}">← Back to Portal</a>
+</div>
+{% endblock %}
