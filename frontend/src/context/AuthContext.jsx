@@ -80,9 +80,17 @@ export function AuthProvider({ children }) {
       syncOfflineQueue();
     };
     const handleOffline = () => setIsOnline(false);
+    const handleAuthExpired = () => {
+      setUser(null);
+      setPatient(null);
+      setGamePack(null);
+      setSetupCompleted(false);
+      setPatientLocked(false);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('aitacare:auth_expired', handleAuthExpired);
     refreshPendingCount();
     if (user) {
       refreshPatientData();
@@ -90,6 +98,7 @@ export function AuthProvider({ children }) {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('aitacare:auth_expired', handleAuthExpired);
     };
   }, [user, refreshPatientData, refreshPendingCount, syncOfflineQueue]);
 

@@ -60,7 +60,17 @@ export async function apiRequest(path, options = {}) {
     if (newAccess) {
       headers.Authorization = `Bearer ${newAccess}`;
       res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    } else {
+      localStorage.removeItem('aitacare_tokens');
+      localStorage.removeItem('aitacare_user');
+      localStorage.removeItem('aitacare_patient_locked');
+      window.dispatchEvent(new Event('aitacare:auth_expired'));
     }
+  } else if (res.status === 401) {
+    localStorage.removeItem('aitacare_tokens');
+    localStorage.removeItem('aitacare_user');
+    localStorage.removeItem('aitacare_patient_locked');
+    window.dispatchEvent(new Event('aitacare:auth_expired'));
   }
 
   const data = await res.json().catch(() => ({}));
