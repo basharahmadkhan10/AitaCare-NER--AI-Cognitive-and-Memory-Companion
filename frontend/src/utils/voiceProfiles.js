@@ -71,32 +71,34 @@ export function getSavedVoiceProfileId(patientVoice) {
  *   3. Profile keyword match (english-accented voices from VOICE_PROFILES)
  *   4. Any English voice (last resort — text still sounds native even with English accent)
  */
-/**
- * Speak text using the selected voice profile.
- * Guarantees that speech will NEVER be muted or stall:
- * 1. Cancels previous speech properly.
- * 2. If an Indic voice (ne-NP, hi-IN, etc.) is installed on the system, it is assigned and used.
- * 3. CRUCIAL FIX: If the OS does NOT have any Nepali/Indic voice installed (very common on Windows PCs),
- *    setting `utter.lang = 'ne-NP'` or leaving `utter.voice` null causes Chromium/Windows SAPI
- *    to display the speaker icon in the tab but produce SILENCE because the SAPI engine cannot render Devanagari.
- *    To fix this, if no Indic voice is found, we fall back to a working Indian/system voice and speak cleanly.
- */
+// Active utterance reference to prevent Chromium garbage collection bug (which causes "interrupted" error)
+let activeUtterance = null;
+
 export function speakWithProfile(text, profileId, overrideLangCode) {
   if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-  // Unpause if stuck and cancel prior utterance
+  // Unpause if stuck
   if (window.speechSynthesis.paused) {
     window.speechSynthesis.resume();
   }
+
+  // Cancel prior utterance
   window.speechSynthesis.cancel();
 
+  // Clean special punctuation like '।', emojis, or symbols that crash or confuse certain SAPI speech engines
+  const cleanedText = String(text)
+    .replace(/[।]/g, '. ')
+    .replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[↑↓→🥁🔔🐦🎶🎋🎵⛈🌿🍵🗣️🏡⏰]/gu, '')
+    .trim();
+
+  if (!cleanedText) return;
+
   const profile = VOICE_PROFILES.find((v) => v.id === profileId) || VOICE_PROFILES[0];
-  const utter = new SpeechSynthesisUtterance(text);
+  const utter = new SpeechSynthesisUtterance(cleanedText);
   utter.pitch = profile.pitch;
   utter.rate = profile.rate;
 
   const voices = window.speechSynthesis.getVoices() || [];
-
   let matched = null;
 
   if (overrideLangCode && voices.length > 0) {
@@ -142,17 +144,34 @@ export function speakWithProfile(text, profileId, overrideLangCode) {
 
   if (matched) {
     utter.voice = matched;
-    utter.lang = matched.lang; // Must match the actual voice's lang so engine doesn't drop the audio!
+    utter.lang = matched.lang;
   } else if (overrideLangCode) {
     utter.lang = overrideLangCode;
   } else {
     utter.lang = profile.lang;
   }
 
-  // Safety timer to prevent Chrome TTS engine stall bug
-  utter.onerror = (e) => {
-    console.warn('[AitaCare TTS] Speech synthesis error:', e);
+  // Prevent Garbage Collection cutting off speech midway in Chrome ("interrupted" error)
+  activeUtterance = utter;
+
+  utter.onend = () => {
+    activeUtterance = null;
   };
 
-  window.speechSynthesis.speak(utter);
+  utter.onerror = (e) => {
+    // 'interrupted' or 'canceled' are standard when user clicks another action or pauses
+    if (e.error !== 'interrupted' && e.error !== 'canceled') {
+      console.warn('[AitaCare TTS] Speech synthesis notice:', e.error);
+    }
+    activeUtterance = null;
+  };
+
+  // Small 40ms delay before speak ensures Chrome finishes cancel() and audio hardware initializes cleanly
+  setTimeout(() => {
+    try {
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore
+    }
+  }, 40);
 }

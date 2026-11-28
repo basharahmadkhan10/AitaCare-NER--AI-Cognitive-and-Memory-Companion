@@ -99,11 +99,11 @@ export default function PatientPlayHub() {
   );
 
   const routineReminders = useMemo(
-    () => gamePack?.routine_steps || patient?.daily_routine || [],
+    () => patient?.daily_routine || gamePack?.routine_steps || [],
     [gamePack, patient]
   );
   const familyCards = useMemo(
-    () => gamePack?.family_cards || patient?.family_members || [],
+    () => patient?.family_members || gamePack?.family_cards || [],
     [gamePack, patient]
   );
   const difficulty = patient?.current_difficulty || 2;

@@ -663,10 +663,10 @@ def sanitize_session_ai_decision(
     alert_payload = ai_res.get('alert_payload')
     if isinstance(alert_payload, dict):
         a_type = alert_payload.get('alert_type')
-        if a_type == 'extraordinary_performance' and (accuracy < 85 or hints_used > 1):
+        if a_type == 'extraordinary_performance' and accuracy < 75:
             alert_payload = None
-            guardrail_notes.append('Blocked false extraordinary_performance alert (accuracy < 85% or hints > 1).')
-        elif a_type == 'critical_decline' and (accuracy >= 60 and consecutive_wrong < 3):
+            guardrail_notes.append('Blocked false extraordinary_performance alert (accuracy < 75%).')
+        elif a_type == 'critical_decline' and (accuracy >= 70 and consecutive_wrong < 2):
             alert_payload = None
             guardrail_notes.append('Blocked false critical_decline alert (metrics within normal range).')
         elif a_type not in ('extraordinary_performance', 'critical_decline'):
@@ -679,8 +679,30 @@ def sanitize_session_ai_decision(
                 'summary': str(alert_payload.get('summary') or f'{patient.get("name")} scored {accuracy:.0f}%')[:350],
                 'recommendations': recs or ['Continue supportive daily engagement.'],
             }
-    else:
-        alert_payload = None
+    # Deterministic fallback alert trigger if Gemini omitted alert_payload
+    if not alert_payload:
+        if accuracy >= 80:
+            alert_payload = {
+                'alert_type': 'extraordinary_performance',
+                'title': 'High Cognitive Recall Milestone!',
+                'summary': f"{patient.get('name')} achieved {accuracy:.0f}% accuracy at Level {current_diff}/5.",
+                'recommendations': [
+                    'Celebrate this milestone warmly with the patient.',
+                    f'Cognitive difficulty adapted to Level {next_diff}/5.',
+                    'Continue daily routine and memory prompts.',
+                ],
+            }
+        elif accuracy < 50 or consecutive_wrong >= 2:
+            alert_payload = {
+                'alert_type': 'critical_decline',
+                'title': 'Cognitive Attention & Support Needed',
+                'summary': f"{patient.get('name')} scored {accuracy:.0f}% with challenges in recent questions.",
+                'recommendations': [
+                    retest_reason,
+                    'Check hydration, sleep quality, and medication adherence.',
+                    'Engage with familiar family photo cards.',
+                ],
+            }
 
     outcome_verdict = (
         'Needs Gentle Rest'
@@ -916,26 +938,26 @@ Context:
         }
 
     alert_payload = None
-    if accuracy >= 90 and hints_used == 0 and (len(past_accuracies) == 0 or delta_from_avg >= 10 or current_diff >= 3):
+    if accuracy >= 80:
         alert_payload = {
             'alert_type': 'extraordinary_performance',
-            'title': 'Extraordinary Cognitive Performance!',
-            'summary': f"{patient.get('name')} achieved {accuracy:.0f}% accuracy with zero hints at Level {current_diff}/5.",
+            'title': 'High Cognitive Recall Milestone!',
+            'summary': f"{patient.get('name')} achieved {accuracy:.0f}% accuracy at Level {current_diff}/5.",
             'recommendations': [
                 'Celebrate this milestone warmly with the patient.',
-                f'Difficulty adapted to Level {next_diff}/5.',
-                'Continue daily routine and family photo conversations.',
+                f'Cognitive difficulty maintained/adapted to Level {next_diff}/5.',
+                'Continue daily routine and memory prompts.',
             ],
         }
-    elif accuracy < 40 or (delta_from_avg <= -22 and len(past_accuracies) >= 2) or consecutive_wrong >= 4:
+    elif accuracy < 50 or consecutive_wrong >= 2 or delta_from_avg <= -15:
         alert_payload = {
             'alert_type': 'critical_decline',
-            'title': 'Critical Cognitive Attention Needed',
-            'summary': f"{patient.get('name')} scored {accuracy:.0f}% with {consecutive_wrong} consecutive wrong answers.",
+            'title': 'Cognitive Attention & Support Needed',
+            'summary': f"{patient.get('name')} scored {accuracy:.0f}% with difficulties in recent questions.",
             'recommendations': [
-                retest_decision['reason'],
+                retest_decision.get('reason', 'Allow the patient to rest comfortably.'),
                 'Check hydration, sleep quality, and medication adherence.',
-                'Share progression report with your physician if decline persists.',
+                'Engage with familiar family photo cards.',
             ],
         }
 
