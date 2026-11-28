@@ -45,19 +45,23 @@ export default function CaregiverDashboard() {
     }
   }, []);
 
-  const chartPoints = useMemo(() => {
+  const chartCoords = useMemo(() => {
     const sessions = data?.sessions || [];
-    if (sessions.length === 0) return '';
+    if (sessions.length === 0) return [];
     const w = 520;
-    const h = 140;
-    return sessions
-      .map((s, idx) => {
-        const x = sessions.length === 1 ? w / 2 : (idx / (sessions.length - 1)) * (w - 40) + 20;
-        const y = h - (Math.min(100, Math.max(0, s.accuracy_pct)) / 100) * (h - 30) - 15;
-        return `${x},${y}`;
-      })
-      .join(' ');
+    const h = 150;
+    return sessions.map((s, idx) => {
+      const x = sessions.length === 1 ? w / 2 : (idx / (sessions.length - 1)) * (w - 70) + 35;
+      const acc = Math.round(Math.min(100, Math.max(0, s.accuracy_pct || 0)));
+      const y = h - 28 - (acc / 100) * (h - 54);
+      return { x, y, acc, label: `T${idx + 1}` };
+    });
   }, [data]);
+
+  const chartPoints = useMemo(
+    () => chartCoords.map((p) => `${p.x},${p.y}`).join(' '),
+    [chartCoords]
+  );
 
   if (loading) {
     return (
@@ -201,24 +205,54 @@ export default function CaregiverDashboard() {
 
         <div className="card">
           <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <TrendingUp size={20} color="var(--primary)" /> Day-Wise Recall Progress (%)
+            <TrendingUp size={20} color="var(--primary)" /> Test-Wise Recall Progress (%)
           </h3>
           {summary.day_wise_summary && (
             <p style={{ fontSize: '0.86rem', color: 'var(--muted)', margin: '0 0 10px' }}>
               <strong>{summary.day_wise_summary.trend_label}</strong> across{' '}
-              <strong>{summary.day_wise_summary.active_days}</strong> day(s) — {summary.day_wise_summary.tier_reason}
+              <strong>{summary.total_sessions || sessions.length}</strong> test(s) — {summary.day_wise_summary.tier_reason}
             </p>
           )}
           {sessions.length === 0 ? (
-            <p style={{ color: 'var(--muted)' }}>No sessions recorded yet.</p>
+            <p style={{ color: 'var(--muted)' }}>No tests recorded yet.</p>
           ) : (
-            <svg viewBox="0 0 520 140" style={{ width: '100%', height: 140, background: 'var(--surface-soft)', borderRadius: 10 }}>
-              <polyline
-                fill="none"
-                stroke="#0891b2"
-                strokeWidth="3"
-                points={chartPoints}
-              />
+            <svg viewBox="0 0 520 150" style={{ width: '100%', height: 150, background: 'var(--surface-soft)', borderRadius: 10 }}>
+              <line x1="25" y1="26" x2="495" y2="26" stroke="var(--border)" strokeDasharray="4 4" />
+              <line x1="25" y1="74" x2="495" y2="74" stroke="var(--border)" strokeDasharray="4 4" />
+              <line x1="25" y1="122" x2="495" y2="122" stroke="var(--border)" />
+              {chartCoords.length >= 2 && (
+                <polyline
+                  fill="none"
+                  stroke="#0891b2"
+                  strokeWidth="3"
+                  points={chartPoints}
+                />
+              )}
+              {chartCoords.map((pt) => (
+                <g key={pt.label}>
+                  <circle cx={pt.x} cy={pt.y} r="5.5" fill="#0891b2" stroke="#fff" strokeWidth="2" />
+                  <text
+                    x={pt.x}
+                    y={pt.y - 10}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="700"
+                    fill="var(--text)"
+                  >
+                    {pt.acc}%
+                  </text>
+                  <text
+                    x={pt.x}
+                    y={140}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="600"
+                    fill="var(--muted)"
+                  >
+                    {pt.label}
+                  </text>
+                </g>
+              ))}
             </svg>
           )}
         </div>

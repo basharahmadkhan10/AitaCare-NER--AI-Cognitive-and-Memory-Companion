@@ -109,13 +109,13 @@ def compute_day_wise_progression(
             'tier_reason': 'Not enough multi-day data yet; keeping baseline tier.',
         }
 
-    recent_days = daily_series[-3:]
-    earlier_days = daily_series[:-3]
-    recent_avg = round(mean(d['avg_accuracy_pct'] for d in recent_days), 1)
-    earlier_avg = round(mean(d['avg_accuracy_pct'] for d in earlier_days), 1) if earlier_days else recent_avg
+    recent_sessions = sessions[-3:]
+    earlier_sessions = sessions[:-3] if len(sessions) > 3 else sessions[:1]
+    recent_avg = round(mean(float(s.get('accuracy_pct', 0)) for s in recent_sessions), 1)
+    earlier_avg = round(mean(float(s.get('accuracy_pct', 0)) for s in earlier_sessions), 1)
     trend_delta = round(recent_avg - earlier_avg, 1)
 
-    if len(daily_series) >= 2:
+    if len(sessions) >= 2:
         if trend_delta >= 6:
             trend_label = 'Improving'
         elif trend_delta <= -8:
@@ -123,7 +123,7 @@ def compute_day_wise_progression(
         else:
             trend_label = 'Stable'
     else:
-        trend_label = 'Day 1 Baseline'
+        trend_label = 'Test 1 Baseline'
 
     recommended_tier = current_tier
     tier_reason = 'Condition remains steady based on day-wise consistency.'
