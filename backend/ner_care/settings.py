@@ -88,8 +88,8 @@ JWT_REFRESH_EXP_DAYS = 14
 # Mailtrap SMTP settings
 MAILTRAP_HOST = os.getenv('MAILTRAP_HOST', 'sandbox.smtp.mailtrap.io')
 MAILTRAP_PORT = int(os.getenv('MAILTRAP_PORT', '2525'))
-MAILTRAP_USER = os.getenv('MAILTRAP_USER', '')
-MAILTRAP_PASS = os.getenv('MAILTRAP_PASS', '')
+MAILTRAP_USER = os.getenv('MAILTRAP_USER', '6c7944fa463243')
+MAILTRAP_PASS = os.getenv('MAILTRAP_PASS', '34cb0799e4fe21')
 FROM_EMAIL = os.getenv('FROM_EMAIL', 'alerts@ner-memorycare.org')
 
 # ImageKit.io settings

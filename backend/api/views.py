@@ -346,7 +346,7 @@ def progression_dashboard(request):
         return Response({'error': 'Patient profile not found.'}, status=status.HTTP_404_NOT_FOUND)
 
     sessions = get_collection('sessions').find({'patient_id': patient['id']})
-    alerts = get_collection('alerts').find({'patient_id': patient['id']})
+    alerts = get_collection('alerts').find({'patient_id': patient['id']}).sort('created_at', -1)
 
     clean_sessions = [{k: v for k, v in s.items() if k != '_id'} for s in sessions]
     clean_alerts = [{k: v for k, v in a.items() if k != '_id'} for a in alerts]
@@ -372,7 +372,7 @@ def progression_dashboard(request):
             'day_wise_summary': day_wise,
         },
         'sessions': clean_sessions[-20:],
-        'alerts': list(reversed(clean_alerts[-15:])),
+        'alerts': clean_alerts,
     })
 
 

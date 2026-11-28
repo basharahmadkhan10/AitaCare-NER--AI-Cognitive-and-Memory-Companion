@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, HeartHandshake, Mail, Printer, RefreshCw, Settings, TrendingUp, Volume2 } from 'lucide-react';
+import { Activity, ChevronLeft, ChevronRight, HeartHandshake, Mail, Printer, RefreshCw, Settings, TrendingUp, Volume2, X } from 'lucide-react';
 import { fetchProgressionDashboard, saveVoiceProfile } from '../services/api';
 import { VOICE_PROFILES, getSavedVoiceProfileId, speakWithProfile } from '../utils/voiceProfiles';
 
@@ -10,6 +10,8 @@ export default function CaregiverDashboard() {
   const [error, setError] = useState('');
   const [voiceId, setVoiceId] = useState(() => getSavedVoiceProfileId());
   const [voiceSavedMsg, setVoiceSavedMsg] = useState('');
+  const [alertPage, setAlertPage] = useState(0);
+  const [showAlertModal, setShowAlertModal] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -232,9 +234,21 @@ export default function CaregiverDashboard() {
         </div>
 
         <div className="card">
-          <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Mail size={20} color="var(--accent)" /> Family Email Alerts
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Mail size={20} color="var(--accent)" /> Family Email Alerts & Reports ({alerts.length})
+            </h3>
+            {alerts.length > 2 && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ fontSize: '0.8rem', padding: '3px 10px' }}
+                onClick={() => setShowAlertModal(true)}
+              >
+                Show Full History ({alerts.length})
+              </button>
+            )}
+          </div>
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: 0 }}>
             Connected Family: {(patient.connected_family_emails || []).join(', ') || 'None'}
           </p>
@@ -243,10 +257,112 @@ export default function CaregiverDashboard() {
               No alerts sent yet. Alerts notify all family emails on major progress or sudden decline.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 260, overflowY: 'auto' }}>
-              {alerts.map((a) => (
+            <div>
+              {/* Show exactly 2 latest alerts at a time with clean pagination */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 180 }}>
+                {alerts.slice(alertPage * 2, alertPage * 2 + 2).map((a) => (
+                  <div
+                    key={a.id}
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: 'var(--surface-soft)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <strong>{a.title}</strong>
+                      <span className="badge badge-mild" style={{ fontSize: '0.72rem' }}>
+                        {a.alert_type === 'extraordinary_performance' ? 'Milestone' : (a.alert_type === 'critical_decline' ? 'Attention' : 'Session Report')}
+                      </span>
+                    </div>
+                    <p style={{ margin: '4px 0', fontSize: '0.88rem' }}>{a.summary}</p>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                      <span>Sent to: {(a.recipients || []).join(', ') || 'Connected Family'}</span>
+                      <span>{a.created_at ? new Date(a.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Pagination controls for 2-at-a-time view */}
+              {alerts.length > 2 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                    Showing {alertPage * 2 + 1}–{Math.min(alertPage * 2 + 2, alerts.length)} of {alerts.length}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="nav-btn"
+                      disabled={alertPage === 0}
+                      onClick={() => setAlertPage((p) => Math.max(0, p - 1))}
+                      style={{ padding: '4px 8px', borderRadius: 6 }}
+                    >
+                      <ChevronLeft size={16} /> Prev
+                    </button>
+                    <button
+                      type="button"
+                      className="nav-btn"
+                      disabled={(alertPage + 1) * 2 >= alerts.length}
+                      onClick={() => setAlertPage((p) => p + 1)}
+                      style={{ padding: '4px 8px', borderRadius: 6 }}
+                    >
+                      Next <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Full Mail History Modal with Scrollable View */}
+      {showAlertModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.5)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+          onClick={() => setShowAlertModal(false)}
+        >
+          <div
+            className="card"
+            style={{
+              maxWidth: 580,
+              width: '100%',
+              maxHeight: '80vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Mail size={20} color="var(--accent)" /> Complete Mail & Alert History ({alerts.length})
+              </h3>
+              <button
+                type="button"
+                className="nav-btn"
+                onClick={() => setShowAlertModal(false)}
+                style={{ padding: 4 }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4 }}>
+              {alerts.map((a, idx) => (
                 <div
-                  key={a.id}
+                  key={a.id || idx}
                   style={{
                     padding: 12,
                     borderRadius: 10,
@@ -254,17 +370,32 @@ export default function CaregiverDashboard() {
                     border: '1px solid var(--border)',
                   }}
                 >
-                  <strong>{a.title}</strong>
-                  <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>{a.summary}</p>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
-                    Sent to: {(a.recipients || []).join(', ')}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong style={{ fontSize: '0.95rem' }}>{a.title}</strong>
+                    <span className="badge badge-mild" style={{ fontSize: '0.72rem' }}>
+                      {a.alert_type === 'extraordinary_performance' ? 'Milestone' : (a.alert_type === 'critical_decline' ? 'Attention' : 'Session Report')}
+                    </span>
+                  </div>
+                  <p style={{ margin: '6px 0', fontSize: '0.88rem', color: 'var(--text)' }}>{a.summary}</p>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+                    <span>To: {(a.recipients || []).join(', ') || 'Connected Family'}</span>
+                    <span>{a.created_at ? new Date(a.created_at).toLocaleString() : ''}</span>
                   </div>
                 </div>
               ))}
             </div>
-          )}
+            <div style={{ textAlign: 'right', marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setShowAlertModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
