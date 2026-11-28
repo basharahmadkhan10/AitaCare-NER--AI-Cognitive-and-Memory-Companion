@@ -118,3 +118,22 @@ const TRANSLATIONS = {
 export function getPatientLabels(language) {
   return TRANSLATIONS[language] || EN;
 }
+
+export function formatReminderSpeech(language, time, task) {
+  switch (language) {
+    case 'Nepali':
+      return `${time} को समय भयो। कृपया ${task} गर्नुहोस्।`;
+    case 'Assamese':
+      return `${time} বাজিল। এতিয়া ${task} কৰাৰ সময় হৈছে।`;
+    case 'Bodo':
+      return `${time} जाबाय। दा ${task} खालामनाय समा जाबाय।`;
+    case 'Manipuri (Meiteilon)':
+      return `${time} তাখ্রে। হৌজিক ${task} তৌবগী মতম ওইরে।`;
+    case 'Khasi':
+      return `Ka la poi ka por ${time}. Sngewbha leh ia ka ${task}.`;
+    case 'Mizo':
+      return `Dar ${time} a ri ta. ${task} tih a hun e.`;
+    default:
+      return `Gentle reminder for ${time}. It is time for ${task}.`;
+  }
+}

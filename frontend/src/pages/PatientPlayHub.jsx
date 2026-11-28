@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { submitGameSessionSmart } from '../services/api';
-import { getPatientLabels } from '../utils/nerTranslations';
+import { formatReminderSpeech, getPatientLabels } from '../utils/nerTranslations';
 import { getSavedVoiceProfileId, speakWithProfile } from '../utils/voiceProfiles';
 import {
   FamilyMemoryGame,
@@ -73,16 +73,18 @@ export default function PatientPlayHub() {
 
   const playRoutineAudio = useCallback(
     (item) => {
+      const targetLang = reminderLang === 'english' ? 'English' : patient?.primary_language;
+      const speechText = formatReminderSpeech(targetLang, item.time, item.task);
       if (reminderLang === 'person' && item.audio_note) {
         const audio = new Audio(item.audio_note);
         audio.play().catch(() => {
-          speakReminder(`Gentle reminder for ${item.time}. It is time for ${item.task}.`);
+          speakReminder(speechText, 'person');
         });
       } else {
-        speakReminder(`Gentle reminder for ${item.time}. It is time for ${item.task}.`, reminderLang);
+        speakReminder(speechText, reminderLang);
       }
     },
-    [reminderLang, speakReminder]
+    [patient?.primary_language, reminderLang, speakReminder]
   );
 
   const routineReminders = useMemo(

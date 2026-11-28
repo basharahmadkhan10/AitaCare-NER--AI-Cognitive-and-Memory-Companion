@@ -55,10 +55,21 @@ export function speakWithProfile(text, profileId, overrideLangCode) {
 
   const voices = window.speechSynthesis.getVoices() || [];
   if (voices.length > 0) {
-    const matched =
-      voices.find((v) =>
-        profile.keywords.some((kw) => `${v.name} ${v.lang}`.toLowerCase().includes(kw))
-      ) || voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    let matched = null;
+    if (overrideLangCode) {
+      const prefix = overrideLangCode.toLowerCase().split('-')[0];
+      matched =
+        voices.find((v) => v.lang.toLowerCase() === overrideLangCode.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ||
+        // Devanagari fallback (Hindi voice reads Nepali script cleanly on Windows/Android)
+        (prefix === 'ne' ? voices.find((v) => v.lang.toLowerCase().startsWith('hi')) : null);
+    }
+    if (!matched) {
+      matched =
+        voices.find((v) =>
+          profile.keywords.some((kw) => `${v.name} ${v.lang}`.toLowerCase().includes(kw))
+        ) || voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    }
     if (matched) utter.voice = matched;
   }
 
