@@ -36,12 +36,13 @@ export const VOICE_PROFILES = [
 ];
 
 // Script-based fallback map — when exact native voice is unavailable,
-// use a voice that can read the same script/Unicode block.
+// use a voice that can read the same script/Unicode block cleanly.
 const NATIVE_FALLBACK_CHAIN = {
-  'ne': ['ne', 'hi'],           // Nepali → Hindi (Devanagari)
-  'as': ['as', 'bn', 'hi'],     // Assamese → Bengali → Hindi
-  'bn': ['bn', 'as', 'hi'],     // Bengali/Meitei
-  'bo': ['bo', 'hi'],           // Bodo → Hindi
+  'ne': ['ne', 'hi'],               // Nepali -> Hindi (Devanagari script)
+  'as': ['as', 'bn', 'hi'],         // Assamese -> Bengali -> Hindi
+  'bn': ['bn', 'as', 'hi'],         // Bengali/Meitei
+  'hi': ['hi'],                     // Hindi
+  'bo': ['hi'],                     // Bodo -> Hindi
 };
 
 // Preload browser voices asynchronously when supported
@@ -89,18 +90,29 @@ export function speakWithProfile(text, profileId, overrideLangCode) {
     matched = voices.find((v) => v.lang.toLowerCase() === overrideLangCode.toLowerCase());
     // 2. Same language prefix
     if (!matched) {
-      matched = voices.find((v) => v.lang.toLowerCase().startsWith(prefix + '-'));
+      matched = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
     }
-    // 3. Script-family fallback chain
+    // 3. Script-family fallback chain (e.g. Hindi voice for Nepali Devanagari)
     if (!matched) {
       const chain = NATIVE_FALLBACK_CHAIN[prefix] || [];
       for (const fallbackPrefix of chain) {
-        matched = voices.find((v) => v.lang.toLowerCase().startsWith(fallbackPrefix + '-'));
+        matched = voices.find((v) => v.lang.toLowerCase().startsWith(fallbackPrefix));
         if (matched) break;
       }
     }
-    // Set utterance lang to the override code regardless (helps TTS engine pick correct phonemes)
-    utter.lang = overrideLangCode;
+    // 4. Try any Indian regional voice (Hindi, Bengali, Marathi, etc.)
+    if (!matched) {
+      matched = voices.find((v) =>
+        v.lang.toLowerCase().includes('in') ||
+        v.name.toLowerCase().includes('india') ||
+        v.name.toLowerCase().includes('hindi')
+      );
+    }
+    if (matched) {
+      utter.lang = matched.lang;
+    } else {
+      utter.lang = overrideLangCode;
+    }
   }
 
   // 4. Profile keyword match (English voices)

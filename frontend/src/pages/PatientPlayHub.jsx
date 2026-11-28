@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { submitGameSessionSmart } from '../services/api';
-import { formatReminderSpeech, getPatientLabels } from '../utils/nerTranslations';
+import { formatReminderSpeech, getPatientLabels, translateRoutineTask } from '../utils/nerTranslations';
 import { getSavedVoiceProfileId, speakWithProfile } from '../utils/voiceProfiles';
 import {
   FamilyMemoryGame,
@@ -270,7 +270,9 @@ export default function PatientPlayHub() {
             <p style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--primary)', margin: '4px 0' }}>
               {activeAlarm.time}
             </p>
-            <p style={{ fontSize: '1.15rem', marginBottom: 18 }}>{activeAlarm.task}</p>
+            <p style={{ fontSize: '1.15rem', marginBottom: 18 }}>
+              {uiLang === 'english' ? activeAlarm.task : translateRoutineTask(activeAlarm.task, patient?.primary_language)}
+            </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
               <button
                 type="button"
@@ -563,7 +565,7 @@ export default function PatientPlayHub() {
                     onClick={() => playRoutineAudio(r)}
                   >
                     <span>
-                      <strong>{r.time}</strong> — {r.task}
+                      <strong>{r.time}</strong> — {uiLang === 'english' ? r.task : translateRoutineTask(r.task, patient?.primary_language)}
                       {r.audio_note && uiLang !== 'english' && (
                         <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice</span>
                       )}

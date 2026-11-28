@@ -119,20 +119,110 @@ export function getPatientLabels(language) {
   return TRANSLATIONS[language] || EN;
 }
 
+// Common daily routine task translations across NER languages
+const ROUTINE_TASK_TRANSLATIONS = {
+  Assamese: {
+    'Morning Medicine': 'পুৱাৰ ঔষধ',
+    'Medicine': 'ঔষধ',
+    'Drink Water': 'পানী খোৱা',
+    'Morning Tea': 'পুৱাৰ চাহ',
+    'Tea': 'চাহ',
+    'Breakfast': 'পুৱাৰ আহাৰ',
+    'Lunch': 'দুপৰীয়াৰ আহাৰ',
+    'Dinner': 'নিশাৰ আহাৰ',
+    'Evening Walk': 'গধূলিৰ খোজ কঢ়া',
+    'Walk': 'খোজ কঢ়া',
+    'Rest': 'জিৰণি',
+    'Sleep': 'টোপনি',
+  },
+  Nepali: {
+    'Morning Medicine': 'बिहानको औषधि',
+    'Medicine': 'औषधि',
+    'Drink Water': 'पानी पिउनुहोस्',
+    'Morning Tea': 'बिहानको चिया',
+    'Tea': 'चिया',
+    'Breakfast': 'बिहानको खाना',
+    'Lunch': 'दिउँसोको खाना',
+    'Dinner': 'रातीको खाना',
+    'Evening Walk': 'साँझको पैदल यात्रा',
+    'Walk': 'हिँड्ने',
+    'Rest': 'आराम',
+    'Sleep': 'सुत्ने समय',
+  },
+  Bodo: {
+    'Morning Medicine': 'फुंनि मुलु',
+    'Medicine': 'मुलु',
+    'Drink Water': 'दै लोंनाय',
+    'Morning Tea': 'फुंनि साहा',
+    'Tea': 'साहा',
+    'Breakfast': 'फुंनि ओंखाम',
+    'Lunch': 'सान्जुफानि ओंखाम',
+    'Dinner': 'हरनि ओंखाम',
+    'Rest': 'जिरायनो',
+  },
+  'Manipuri (Meiteilon)': {
+    'Morning Medicine': 'অয়ুক্কী হিদাক',
+    'Medicine': 'হিদাক',
+    'Drink Water': 'ঈশিং থকপা',
+    'Morning Tea': 'অয়ুক্কী চা',
+    'Tea': 'চা',
+    'Breakfast': 'অয়ুক্কী চাক',
+    'Lunch': 'নুমিদাংগী চাক',
+    'Dinner': 'অহিংগী চাক',
+    'Rest': 'পোথাবা',
+  },
+  Khasi: {
+    'Morning Medicine': 'Dawai step',
+    'Medicine': 'Dawai',
+    'Drink Water': 'Dih um',
+    'Morning Tea': 'Sha step',
+    'Tea': 'Sha',
+    'Breakfast': 'Bam step',
+    'Lunch': 'Bam sngi',
+    'Dinner': 'Bam miet',
+  },
+  Mizo: {
+    'Morning Medicine': 'Zing damdawi',
+    'Medicine': 'Damdawi',
+    'Drink Water': 'Tui in',
+    'Morning Tea': 'Zing thingpui',
+    'Tea': 'Thingpui',
+    'Breakfast': 'Tukthuan',
+    'Lunch': 'Chhun chaw',
+    'Dinner': 'Zan chaw',
+  },
+};
+
+export function translateRoutineTask(task, language) {
+  if (!task || !language || language === 'English') return task;
+  const dict = ROUTINE_TASK_TRANSLATIONS[language];
+  if (!dict) return task;
+  // Exact match
+  if (dict[task]) return dict[task];
+  // Substring match (e.g. "Take Morning Medicine" -> "পুৱাৰ ঔষধ")
+  for (const [key, val] of Object.entries(dict)) {
+    if (task.toLowerCase().includes(key.toLowerCase())) {
+      return task.replace(new RegExp(key, 'gi'), val);
+    }
+  }
+  return task;
+}
+
 export function formatReminderSpeech(language, time, task) {
+  const nativeTask = translateRoutineTask(task, language);
   switch (language) {
     case 'Nepali':
-      return `${time} को समय भयो। कृपया ${task} गर्नुहोस्।`;
+      return `${time} को समय भयो। कृपया ${nativeTask} गर्नुहोस्।`;
     case 'Assamese':
-      return `${time} বাজিল। এতিয়া ${task} কৰাৰ সময় হৈছে।`;
+      return `${time} বাজিল। এতিয়া ${nativeTask} কৰাৰ সময় হৈছে।`;
     case 'Bodo':
-      return `${time} जाबाय। दा ${task} खालामनाय समा जाबाय।`;
+      return `${time} जाबाय। दा ${nativeTask} खालामनाय समा जाबाय।`;
     case 'Manipuri (Meiteilon)':
-      return `${time} তাখ্রে। হৌজিক ${task} তৌবগী মতম ওইরে।`;
+      return `${time} তাখ্রে। হৌজিক ${nativeTask} তৌবগী মতম ওইরে।`;
     case 'Khasi':
-      return `Ka la poi ka por ${time}. Sngewbha leh ia ka ${task}.`;
+      return `Ka la poi ka por ${time}. Sngewbha leh ia ka ${nativeTask}.`;
     case 'Mizo':
-      return `Dar ${time} a ri ta. ${task} tih a hun e.`;
+      return `Dar ${time} a ri ta. ${nativeTask} tih a hun e.`;
     default:
       return `Gentle reminder for ${time}. It is time for ${task}.`;
   }
