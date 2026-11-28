@@ -136,9 +136,20 @@ export default function CaregiverDashboard() {
           <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--primary)', marginTop: 4 }}>
             Level {summary.current_difficulty} / 5
           </div>
-          <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Adjusted automatically to prevent stress
+          <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: 4 }}>
+            {({
+              1: 'Gentle Direct Recall (Obvious Options)',
+              2: 'Familiar Everyday Heritage',
+              3: 'Contextual Regional Recall',
+              4: 'Multi-Step Temporal & Reasoning',
+              5: 'Advanced Heritage & Working Memory',
+            })[summary.current_difficulty] || 'Adaptive Cognitive Level'}
           </div>
+          {sessions.length > 0 && sessions[sessions.length - 1]?.ai_decision?.previous_difficulty != null && (
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--primary-dark)', marginTop: 6 }}>
+              Last Test: Level {sessions[sessions.length - 1].ai_decision.previous_difficulty} → Level {sessions[sessions.length - 1].ai_decision.next_difficulty} ({sessions[sessions.length - 1].ai_decision.difficulty_action?.replace(/_/g, ' ')})
+            </div>
+          )}
         </div>
 
         <div className="card">
@@ -254,6 +265,24 @@ export default function CaregiverDashboard() {
                 </g>
               ))}
             </svg>
+          )}
+          {sessions.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+              {sessions.slice(-6).map((s, idx) => (
+                <span
+                  key={s.id || idx}
+                  className="badge"
+                  style={{
+                    background: 'var(--surface-soft)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--text)',
+                    fontSize: '0.76rem',
+                  }}
+                >
+                  T{Math.max(1, sessions.length - Math.min(6, sessions.length) + idx + 1)}: {Math.round(s.accuracy_pct)}% (Lv {s.difficulty_played || 2})
+                </span>
+              ))}
+            </div>
           )}
         </div>
       </div>

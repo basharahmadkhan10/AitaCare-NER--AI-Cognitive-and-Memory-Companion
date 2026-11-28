@@ -650,7 +650,7 @@ Context:
         next_diff = max(1, current_diff - 1)
         difficulty_action = 'decreased' if next_diff < current_diff else 'held_at_minimum'
         frustration_guard = True
-    elif accuracy >= 85 and hints_used <= 1 and avg_rt <= 7000:
+    elif accuracy >= 80 and hints_used <= 4 and avg_rt <= 15000:
         next_diff = min(5, current_diff + 1)
         difficulty_action = 'increased' if next_diff > current_diff else 'held_at_maximum'
 
