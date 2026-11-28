@@ -243,9 +243,6 @@ export default function PatientPlayHub() {
               style={{ background: '#fef3c7', color: '#92400e' }}
               onClick={() => {
                 setShowCalmModal(true);
-                speakReminder(
-                  `You are safe at home, ${patient.name}. Take a slow deep breath. ${patient.calming_cues || ''}`
-                );
               }}
             >
               <Heart size={18} /> {labels.calmMeBtn}
