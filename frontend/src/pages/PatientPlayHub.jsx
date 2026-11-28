@@ -68,8 +68,11 @@ export default function PatientPlayHub() {
           Nepali: 'ne-NP',
           Bodo: 'hi-IN',
           'Manipuri (Meiteilon)': 'bn-IN',
+          Khasi: 'en-IN',
+          Mizo: 'en-IN',
         };
-        langCode = langMap[patient?.primary_language];
+        // If patient chosen language is mapped, use it; otherwise fallback to Hindi for Indic scripts
+        langCode = langMap[patient?.primary_language] || 'hi-IN';
       }
       speakWithProfile(text, voiceProfile, langCode);
     },

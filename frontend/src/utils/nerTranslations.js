@@ -307,13 +307,43 @@ export function translateRoutineTask(task, language) {
   return trimmed;
 }
 
+// Helper: convert English time string like "07:00 AM" into elder-friendly native words
+function formatNativeTimeSpoken(timeStr, language) {
+  if (!timeStr) return '';
+  const match = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return timeStr;
+
+  const hour = parseInt(match[1], 10);
+  const min = parseInt(match[2], 10);
+  const period = (match[3] || '').toUpperCase();
+
+  const nepaliNumbers = ['शून्य', 'एक', 'दुई', 'तीन', 'चार', 'पाँच', 'छ', 'सात', 'आठ', 'नौ', 'दस', 'एघार', 'बाह्र'];
+  const assameseNumbers = ['শূন্য', 'এক', 'দুই', 'তিনি', 'চাৰি', 'পাঁচ', 'ছয়', 'সাত', 'আঠ', 'ন', 'দহ', 'এঘাৰ', 'বাৰ'];
+
+  if (language === 'Nepali') {
+    const periodWord = period === 'AM' ? (hour < 12 ? 'बिहान' : 'दिउँसो') : (hour < 5 || hour === 12 ? 'दिउँसो' : (hour < 8 ? 'साँझ' : 'राती'));
+    const hWord = nepaliNumbers[hour] || String(hour);
+    return min === 0 ? `${periodWord} ${hWord} बजे` : `${periodWord} ${hWord} बजेर ${min} मिनेट`;
+  }
+
+  if (language === 'Assamese') {
+    const periodWord = period === 'AM' ? 'পুৱা' : (hour < 4 || hour === 12 ? 'দুপৰীয়া' : (hour < 8 ? 'গধূলি' : 'নিশা'));
+    const hWord = assameseNumbers[hour] || String(hour);
+    return min === 0 ? `${periodWord} ${hWord} বজাত` : `${periodWord} ${hWord} বাজি ${min} মিনিটত`;
+  }
+
+  return timeStr;
+}
+
 export function formatReminderSpeech(language, time, task) {
   const nativeTask = translateRoutineTask(task, language);
+  const spokenTime = formatNativeTimeSpoken(time, language);
+
   switch (language) {
     case 'Nepali':
-      return `${time} को समय भयो। कृपया ${nativeTask} गर्नुहोस्।`;
+      return `${spokenTime} भयो। कृपया ${nativeTask} गर्नुहोस्।`;
     case 'Assamese':
-      return `${time} বাজিল। এতিয়া ${nativeTask} কৰাৰ সময় হৈছে।`;
+      return `${spokenTime} হৈছে। এতিয়া ${nativeTask} কৰক।`;
     case 'Bodo':
       return `${time} जाबाय। दा ${nativeTask} खालामनाय समा जाबाय।`;
     case 'Manipuri (Meiteilon)':
