@@ -18,13 +18,7 @@ const NER_STATES = [
 
 const NER_LANGUAGES = [
   'Assamese',
-  'Bodo',
-  'Khasi',
-  'Mizo',
-  'Manipuri (Meiteilon)',
-  'Nagamese',
   'Nepali',
-  'Kokborok',
   'English',
 ];
 
