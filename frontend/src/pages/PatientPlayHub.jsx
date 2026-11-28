@@ -340,7 +340,7 @@ export default function PatientPlayHub() {
           </button>
           {activeGame === 'culture' && (
             <KBCQuizGame
-              title="NER Cultural & Heritage KBC (20 Questions)"
+              title="NER Cultural & Heritage Quiz (20 Questions)"
               gameType="ner_culture"
               questions={gamePack?.culture_quiz || []}
               difficulty={difficulty}
@@ -357,7 +357,7 @@ export default function PatientPlayHub() {
           )}
           {activeGame === 'routine' && (
             <KBCQuizGame
-              title="My Daily Life KBC (20 Questions)"
+              title="My Daily Life Quiz (20 Questions)"
               gameType="daily_routine"
               questions={gamePack?.routine_quiz || []}
               difficulty={difficulty}
@@ -367,7 +367,7 @@ export default function PatientPlayHub() {
           )}
           {activeGame === 'pattern' && (
             <KBCQuizGame
-              title="Folk Tone & Memory KBC (20 Questions)"
+              title="Folk Tone & Memory Quiz (20 Questions)"
               gameType="folk_pattern"
               questions={gamePack?.pattern_quiz || []}
               difficulty={difficulty}
@@ -391,7 +391,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Compass size={18} />
                 </span>
-                <span>NER Cultural KBC (20 Questions)</span>
+                <span>NER Cultural Quiz (20 Questions)</span>
               </button>
               <button
                 type="button"
@@ -401,7 +401,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Users size={18} />
                 </span>
-                <span>Apno Ko Pehchano (Family KBC)</span>
+                <span>Apno Ko Pehchano (Family Memory)</span>
               </button>
               <button
                 type="button"
@@ -411,7 +411,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Clock size={18} />
                 </span>
-                <span>My Daily Life KBC (20 Questions)</span>
+                <span>My Daily Life Quiz (20 Questions)</span>
               </button>
               <button
                 type="button"
@@ -421,7 +421,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Music size={18} />
                 </span>
-                <span>Folk Tone &amp; Memory KBC (20 Questions)</span>
+                <span>Folk Tone &amp; Memory Quiz (20 Questions)</span>
               </button>
             </div>
           </div>

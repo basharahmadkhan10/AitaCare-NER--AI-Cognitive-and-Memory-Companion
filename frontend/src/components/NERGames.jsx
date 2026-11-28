@@ -437,7 +437,7 @@ export const FamilyMemoryGame = memo(function FamilyMemoryGame({
 
   return (
     <div style={{ maxWidth: 680, margin: '0 auto', textAlign: 'center' }}>
-      <h2 style={{ margin: '0 0 4px', fontSize: '1.3rem' }}>Apno Ko Pehchano (Family KBC)</h2>
+      <h2 style={{ margin: '0 0 4px', fontSize: '1.3rem' }}>Apno Ko Pehchano (Family Memory)</h2>
       <p style={{ color: 'var(--muted)', marginTop: 0, fontSize: '0.92rem' }}>
         Who is this loved one? • Person {index + 1} of {cards.length}
       </p>

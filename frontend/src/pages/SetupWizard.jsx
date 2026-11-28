@@ -227,7 +227,7 @@ export default function SetupWizard() {
     if (step === 1) {
       return {
         title: `Grounding in ${form.state || 'North East India'} roots`,
-        desc: 'Gemini AI uses the patient’s state, mother tongue, and life role to generate culturally familiar KBC memory questions.',
+        desc: 'Gemini AI uses the patient’s state, mother tongue, and life role to generate culturally familiar memory quiz questions.',
       };
     }
     if (step === 2) {
@@ -239,7 +239,7 @@ export default function SetupWizard() {
     if (step === 3) {
       return {
         title: 'Building AM/PM Alarms & Daily Life Quiz',
-        desc: 'Scheduled times trigger gentle voice reminders automatically and power the personalized Daily Life KBC game.',
+        desc: 'Scheduled times trigger gentle voice reminders automatically and power the personalized Daily Life Memory game.',
       };
     }
     return {

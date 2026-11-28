@@ -19,9 +19,9 @@ import { useTheme } from '../context/ThemeContext';
 
 const TYPING_PHRASES = [
   "Remembering Assam's Roots.",
-  'Supporting Khasi & Mizo Elders.',
-  'Keeping NER Families Connected.',
-  'Adaptive AI Memory Care, Even Offline.',
+  'Supporting NER Elders.',
+  'Keeping Families Close.',
+  'Offline-First AI Care.',
 ];
 
 const NER_STATE_DATA = {
@@ -149,16 +149,16 @@ export default function LandingPage() {
           <span className="badge badge-online" style={{ marginBottom: 14 }}>
             <Sparkles size={14} /> Built for North East India (NER) Elders &amp; Families
           </span>
-          <h1 style={{ fontSize: 'clamp(1.9rem, 4vw, 2.9rem)', margin: '0 0 12px', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+          <h1 style={{ fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)', margin: '0 0 12px', letterSpacing: '-0.02em', lineHeight: 1.25 }}>
             AI Cognitive Care &amp; Memory Companion
             <br />
-            <span style={{ color: 'var(--primary)' }}>
+            <span style={{ color: 'var(--primary)', display: 'inline-block', minHeight: '1.25em' }}>
               {typedText}
               <span className="typing-cursor" />
             </span>
           </h1>
           <p style={{ color: 'var(--muted)', fontSize: '1.08rem', maxWidth: 660, margin: '0 auto 24px' }}>
-            Culturally rooted KBC-style memory games, real family voice notes, offline-first alarms,
+            Culturally rooted memory games, real family voice notes, offline-first alarms,
             and an AI Deciding Brain that alerts connected family members via Mailtrap—built from the root up.
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -204,7 +204,7 @@ export default function LandingPage() {
             <div className="grid-3">
               <div className="card" style={{ background: 'var(--surface-soft)', boxShadow: 'none' }}>
                 <Gamepad2 size={24} color="var(--primary)" />
-                <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>20-Question KBC Games</h3>
+                <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>20-Question Memory Games</h3>
                 <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
                   Familiar NER culture, daily routine, sound patterns, and uploaded family photos with Read-Aloud voice &amp; Cyan help buttons.
                 </p>
