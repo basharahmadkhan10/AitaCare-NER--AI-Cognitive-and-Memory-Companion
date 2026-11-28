@@ -13,6 +13,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
 
+from .question_banks import (
+    get_culture_quiz_for_level,
+    get_pattern_quiz_for_level,
+    get_routine_quiz_for_level,
+)
+
 ALLOWED_TIERS = {'Mild', 'Moderate', 'Critical'}
 ALLOWED_DOMAINS = {'family_recognition', 'ner_culture', 'daily_routine', 'pattern_recall'}
 ALLOWED_DIFF_ACTIONS = {'increased', 'decreased', 'maintain', 'held_at_minimum', 'held_at_maximum'}
@@ -122,29 +128,23 @@ def compute_day_wise_progression(
     recommended_tier = current_tier
     tier_reason = 'Condition remains steady based on day-wise consistency.'
 
-    # Hysteresis: require >= 3 active days before changing clinical tier
-    if len(recent_days) >= 3:
-        all_high_75 = all(d['avg_accuracy_pct'] >= 75 for d in recent_days)
-        all_good_60 = all(d['avg_accuracy_pct'] >= 60 for d in recent_days)
-        all_low_45 = all(d['avg_accuracy_pct'] < 45 for d in recent_days)
+    # 3-Training Evaluation Window: Determines new patient condition status every 3 tests
+    recent_3_sessions = sessions[-3:] if len(sessions) >= 3 else sessions
+    tests_completed = len(sessions)
 
-        if current_tier == 'Critical' and all_good_60:
-            recommended_tier = 'Moderate'
-            tier_reason = '3 consecutive active days >= 60% recall; condition improved from Critical to Moderate.'
-        elif current_tier == 'Moderate' and all_high_75:
+    if len(recent_3_sessions) >= 3:
+        last_3_avg = round(mean(float(x.get('accuracy_pct', 0)) for x in recent_3_sessions), 1)
+        if last_3_avg >= 75:
             recommended_tier = 'Mild'
-            tier_reason = '3 consecutive active days >= 75% recall; condition improved from Moderate to Mild.'
-        elif current_tier == 'Mild' and all_low_45:
+            tier_reason = f'Evaluated across last 3 training tests (avg recall: {last_3_avg:.0f}% >= 75%). Condition status: Mild (high recall).'
+        elif last_3_avg >= 50:
             recommended_tier = 'Moderate'
-            tier_reason = '3 consecutive active days below 45% recall; gently adjusted to Moderate for extra support.'
-        elif current_tier == 'Moderate' and all(d['avg_accuracy_pct'] < 35 for d in recent_days):
+            tier_reason = f'Evaluated across last 3 training tests (avg recall: {last_3_avg:.0f}%). Condition status: Moderate (steady progress).'
+        else:
             recommended_tier = 'Critical'
-            tier_reason = '3 consecutive active days below 35% recall; shifted to Critical for close family care.'
+            tier_reason = f'Evaluated across last 3 training tests (avg recall: {last_3_avg:.0f}% < 50%). Condition status: Critical (dedicated caregiver care).'
     else:
-        tier_reason = (
-            f'Day-wise tracking active ({len(recent_days)}/3 days needed before changing tier from {current_tier}). '
-            'Single sessions never cause sudden tier flips.'
-        )
+        tier_reason = f'Completed {tests_completed}/3 training tests. Every 3 completed tests determine updated clinical status (Current: {current_tier}).'
 
     return {
         'daily_series': daily_series,
@@ -179,176 +179,7 @@ def _normalize_kbc_questions(
     state = setup_data.get('state', 'Assam')
 
     if fallback_prefix == 'pattern':
-        # Sound complexity scales with difficulty (Level 1-2: simple, Level 3+: multi-step).
-        # tone_seq indices: 0=Deep Dhol Drum, 1=Mid Flute, 2=High Temple Bell, 3=Bird Chirp
-        seq_up = [0, 2] if difficulty <= 2 else [0, 1, 2]
-        seq_down = [2, 0] if difficulty <= 2 else [2, 1, 0]
-        drum_beats = 2 if difficulty <= 2 else 3
-
-        sound_bank = [
-            {
-                'question': _native_text(
-                    {'Assamese': 'ওপৰৰ "Listen to Chime" টিপক। আপুনি কোনটো শব্দ শুনিলে?', 'Nepali': 'माथि "Listen to Chime" थिच्नुहोस्। कुन आवाज सुन्नुभयो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Which sound did you hear?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Which sound did you hear?',
-                'options': [
-                    _native_text({'Assamese': 'ঢোলৰ গম্ভীৰ শব্দ', 'Nepali': 'ढोलको गहिरो आवाज'}, lang, 'Deep Dhol Drum'),
-                    _native_text({'Assamese': 'মন্দিৰৰ ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
-                    _native_text({'Assamese': 'চৰাইৰ মাত', 'Nepali': 'चराको आवाज'}, lang, 'Bird Chirp'),
-                    _native_text({'Assamese': 'একো শব্দ নাই', 'Nepali': 'कुनै आवाज छैन'}, lang, 'No Sound'),
-                ],
-                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bird Chirp', 'No Sound'],
-                'correct_index': 0,
-                'hint': _native_text({'Assamese': 'ঢোলৰ গধুৰ শব্দলৈ মন দিয়ক।', 'Nepali': 'गहिरो ढोलको आवाज सुन्नुहोस्।'}, lang, 'Listen for the low, warm drum thump.'),
-                'hint_en': 'Listen for the low, warm drum thump.',
-                'emoji': '🥁',
-                'tone_seq': [0],  # single drum beat — Q1 correct = Deep Dhol Drum
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'ওপৰৰ "Listen to Chime" টিপক। কোনটো শব্দ বাজিল?', 'Nepali': 'माथि "Listen to Chime" थिच्नुहोस्। कुन आवाज बज्यो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Which sound did you hear?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Which sound did you hear?',
-                'options': [
-                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
-                    _native_text({'Assamese': 'মন্দিৰৰ মিঠা ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
-                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
-                    _native_text({'Assamese': 'মেঘৰ গাজনি', 'Nepali': 'मेघ गर्जन'}, lang, 'Rain Thunder'),
-                ],
-                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bamboo Flute', 'Rain Thunder'],
-                'correct_index': 1,
-                'hint': _native_text({'Assamese': 'উচ্চ সুৰৰ ঘণ্টাৰ শব্দ শুনক।', 'Nepali': 'तिखो घण्टीको आवाज सुन्नुहोस्।'}, lang, 'A bright, ringing high bell tone.'),
-                'hint_en': 'A bright, ringing high bell tone.',
-                'emoji': '🔔',
-                'tone_seq': [2],  # single bell ring — Q2 correct = High Temple Bell
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'ওপৰৰ "Listen to Chime" টিপক। প্ৰকৃতিৰ কোনটো শব্দ বাজিল?', 'Nepali': 'माथि "Listen to Chime" थिच्नुहोस्। प्रकृतिको कुन आवाज बज्यो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Which nature sound played?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Which nature sound played?',
-                'options': [
-                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
-                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
-                    _native_text({'Assamese': 'পুৱাৰ চৰাইৰ মাত', 'Nepali': 'बिहानको चराको आवाज'}, lang, 'Morning Bird Chirp'),
-                    _native_text({'Assamese': 'ঘণ্টাৰ শব্দ', 'Nepali': 'घण्टीको आवाज'}, lang, 'Temple Bell'),
-                ],
-                'options_en': ['Deep Dhol Drum', 'Bamboo Flute', 'Morning Bird Chirp', 'Temple Bell'],
-                'correct_index': 2,
-                'hint': _native_text({'Assamese': 'চৰাইৰ মিঠা মাতলৈ মন দিয়ক।', 'Nepali': 'चराको मधुर आवाज सुन्नुहोस्।'}, lang, 'Listen for the quick cheerful double chirp.'),
-                'hint_en': 'Listen for the quick cheerful double chirp.',
-                'emoji': '🐦',
-                'tone_seq': [3],
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'সুৰবোৰ তলৰ পৰা ওপৰলৈ গ’ল নে তললৈ গ’ল?', 'Nepali': 'धुन माथि गयो कि तल झर्यो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Did the notes go UP (Low to High) or DOWN?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Did the notes go UP (Low to High) or DOWN?',
-                'options': [
-                    _native_text({'Assamese': 'ওপৰলৈ গ’ল', 'Nepali': 'माथि गयो'}, lang, 'Went UP (Low to High)'),
-                    _native_text({'Assamese': 'তললৈ নামিল', 'Nepali': 'तल झर्यो'}, lang, 'Went DOWN (High to Low)'),
-                    _native_text({'Assamese': 'একেটা সুৰ', 'Nepali': 'एउटै धुन'}, lang, 'Stayed Flat'),
-                    _native_text({'Assamese': 'মাত্ৰ ১ টা শব্দ', 'Nepali': '१ मात्र आवाज'}, lang, 'Only 1 Beat'),
-                ],
-                'options_en': ['Went UP (Low to High)', 'Went DOWN (High to Low)', 'Stayed Flat', 'Only 1 Beat'],
-                'correct_index': 0,
-                'hint': _native_text({'Assamese': 'ঢোলৰ পৰা ঘণ্টালৈ সুৰ ওপৰলৈ গৈছে।', 'Nepali': 'ढोलबाट घण्टीतिर धुन माथि गएको छ।'}, lang, 'Starts with Deep Drum and rises to High Bell.'),
-                'hint_en': 'Starts with Deep Drum and rises to High Bell.',
-                'emoji': '🎶',
-                'tone_seq': seq_up,
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'সুৰবোৰ ওপৰৰ পৰা তললৈ নামি আহিল নেকি?', 'Nepali': 'धुन माथिबाट तल झर्यो कि?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Did the notes go DOWN (High to Low)?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Did the notes go DOWN (High to Low)?',
-                'options': [
-                    _native_text({'Assamese': 'ওপৰলৈ গ’ল', 'Nepali': 'माथि गयो'}, lang, 'Went UP (Low to High)'),
-                    _native_text({'Assamese': 'হয়, ওপৰৰ পৰা তললৈ নামিল', 'Nepali': 'हो, माथिबाट तल झर्यो'}, lang, 'Went DOWN (High to Low)'),
-                    _native_text({'Assamese': 'একেটা সুৰ দুবাৰ', 'Nepali': 'एउटै धुन दुई पटक'}, lang, 'Same Note Twice'),
-                    _native_text({'Assamese': 'শব্দ নাই', 'Nepali': 'आवाज छैन'}, lang, 'Silent'),
-                ],
-                'options_en': ['Went UP (Low to High)', 'Went DOWN (High to Low)', 'Same Note Twice', 'Silent'],
-                'correct_index': 1,
-                'hint': _native_text({'Assamese': 'ঘণ্টাৰ পৰা ঢোললৈ তললৈ নামিছে।', 'Nepali': 'घण्टीबाट ढोलतिर तल झरेको छ।'}, lang, 'Starts high with the Bell and steps down to the Drum.'),
-                'hint_en': 'Starts high with the Bell and steps down to the Drum.',
-                'emoji': '🎋',
-                'tone_seq': seq_down,
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'ঢোলটো কেইবাৰ বাজিল গণনা কৰক।', 'Nepali': 'ढोल कति पटक बज्यो गन्नुहोस्।'},
-                    lang,
-                    'Tap "Listen to Chime" above. How many beats did the Drum play?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. How many beats did the Drum play?',
-                'options': [
-                    _native_text({'Assamese': '২ বাৰ', 'Nepali': '२ पटक'}, lang, '2 Beats'),
-                    _native_text({'Assamese': '৩ বাৰ', 'Nepali': '३ पटक'}, lang, '3 Beats'),
-                    _native_text({'Assamese': '৪ বাৰ', 'Nepali': '४ पटक'}, lang, '4 Beats'),
-                    _native_text({'Assamese': '৫ বাৰ', 'Nepali': '५ पटक'}, lang, '5 Beats'),
-                ],
-                'options_en': ['2 Beats', '3 Beats', '4 Beats', '5 Beats'],
-                'correct_index': 0 if drum_beats == 2 else 1,
-                'hint': _native_text({'Assamese': 'প্ৰতিটো ঢোলৰ শব্দ মন দি গণক।', 'Nepali': 'प्रत्येक ढोलको आवाज ध्यान दिएर गन्नुहोस्।'}, lang, 'Count each deep drum beat carefully.'),
-                'hint_en': 'Count each deep drum beat carefully.',
-                'emoji': '🥁',
-                'tone_seq': [0] * drum_beats,
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'প্রথমে কোনটো শব্দ বাজিল?', 'Nepali': 'पहिले कुन आवाज बज्यो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Which sound played FIRST?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Which sound played FIRST?',
-                'options': [
-                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
-                    _native_text({'Assamese': 'মন্দিৰৰ ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
-                    _native_text({'Assamese': 'চৰাইৰ মাত', 'Nepali': 'चराको आवाज'}, lang, 'Bird Chirp'),
-                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
-                ],
-                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bird Chirp', 'Bamboo Flute'],
-                'correct_index': 0,
-                'hint': _native_text({'Assamese': 'প্ৰথম শব্দটো গম্ভীৰ ঢোলৰ।', 'Nepali': 'पहिलो आवाज गहिरो ढोलको हो।'}, lang, 'Starts with a low drum, then a bright bell.'),
-                'hint_en': 'Starts with a low drum, then a bright bell.',
-                'emoji': '🎵',
-                'tone_seq': [0, 2] if difficulty <= 2 else [0, 1, 2],
-            },
-            {
-                'question': _native_text(
-                    {'Assamese': 'শেষত কোনটো শব্দ বাজিল?', 'Nepali': 'अन्तिममा कुन आवाज बज्यो?'},
-                    lang,
-                    'Tap "Listen to Chime" above. Which sound played LAST?',
-                ),
-                'question_en': 'Tap "Listen to Chime" above. Which sound played LAST?',
-                'options': [
-                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
-                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
-                    _native_text({'Assamese': 'পুৱাৰ চৰাইৰ মাত', 'Nepali': 'बिहानको चराको आवाज'}, lang, 'Morning Bird Chirp'),
-                    _native_text({'Assamese': 'একো নাই', 'Nepali': 'कुनै छैन'}, lang, 'None'),
-                ],
-                'options_en': ['Deep Dhol Drum', 'Bamboo Flute', 'Morning Bird Chirp', 'None'],
-                'correct_index': 2,
-                'hint': _native_text({'Assamese': 'শেষত চৰাইৰ মিঠা মাত শুনা গ’ল।', 'Nepali': 'अन्तिममा चराको आवाज सुन्नुहुनेछ।'}, lang, 'Ends with the cheerful bird chirp.'),
-                'hint_en': 'Ends with the cheerful bird chirp.',
-                'emoji': '🐦',
-                'tone_seq': [1, 3] if difficulty <= 2 else [0, 1, 3],
-            },
-        ]
-        # Always return exactly 5 pattern questions (Folk Tone Quiz is capped at 5)
-        return sound_bank[:5]
+        return get_pattern_quiz_for_level(setup_data, difficulty)
 
     valid: List[Dict[str, Any]] = []
     for idx, q in enumerate(raw_list or []):
@@ -381,108 +212,19 @@ def _normalize_kbc_questions(
             'tone_seq': q.get('tone_seq') if isinstance(q.get('tone_seq'), list) else None,
         })
 
-    foods = [f.strip() for f in str(setup_data.get('favorite_foods', 'Lal Cha, Rice')).split(',') if f.strip()] or ['Lal Cha']
-    music = setup_data.get('favorite_music', 'Regional Folk Song')
-    occupation = setup_data.get('past_occupation', 'Homemaker')
-    routine = setup_data.get('daily_routine') or []
+    if fallback_prefix == 'culture':
+        calibrated = get_culture_quiz_for_level(setup_data, difficulty)
+    else:
+        calibrated = get_routine_quiz_for_level(setup_data, difficulty)
 
-    # Seed templates are dynamically localised via _native_text so fallback
-    # questions appear in the patient's native language, not plain English.
-    _NT = lambda native_map, en: _native_text(native_map, lang, en)
-    pname = setup_data.get('name', 'your')
-    seed_templates = [
-        {
-            'question': _NT(
-                {'Assamese': f'{pname}-এৰ প্ৰিয় খাদ্য বা পানীয় কোনটো?', 'Nepali': f'{pname}को मनपर्ने खाना वा पेय कुन हो?'},
-                f"Which of these is one of {pname}'s favorite foods or drinks?",
-            ),
-            'options': [foods[0],
-                        _NT({'Assamese': 'ফ্ৰজেন পিজা', 'Nepali': 'फ्रोजन पिजा'}, 'Frozen Pizza'),
-                        _NT({'Assamese': 'টাকো', 'Nepali': 'टाको'}, 'Tacos'),
-                        _NT({'Assamese': 'ব্লেক কফি', 'Nepali': 'कालो कफी'}, 'Black Coffee')],
-            'correct_index': 0,
-            'hint': _NT({'Assamese': f'{state}-ত নিয়মিত উপভোগ কৰা হয়।', 'Nepali': f'{state}मा नियमित रूपमा खाइन्छ।'}, f'Enjoyed regularly at home in {state}.'),
-            'emoji': '🍵',
-        },
-        {
-            'question': _NT(
-                {'Assamese': 'ঘৰত সবচেয়ে সহজে কোনটো ভাষা কথা পতা হয়?', 'Nepali': 'घरमा सबैभन्दा सहजतापूर्वक कुन भाषा बोलिन्छ?'},
-                'Which language is spoken most comfortably at home?',
-            ),
-            'options': [_NT({'Assamese': 'স্পেনীছ', 'Nepali': 'स्पेनिश'}, 'Spanish'),
-                        lang,
-                        _NT({'Assamese': 'ফ্ৰেন্স', 'Nepali': 'फ्रेन्च'}, 'French'),
-                        _NT({'Assamese': 'জাৰ্মান', 'Nepali': 'जर्मन'}, 'German')],
-            'correct_index': 1,
-            'hint': _NT({'Assamese': f'{state}-ত আপোনাৰ মাতৃভাষা।', 'Nepali': f'{state}मा तपाईंको मातृभाषा।'}, f'Your mother tongue in {state}.'),
-            'emoji': '🗣️',
-        },
-        {
-            'question': _NT(
-                {'Assamese': 'কোনটো সংগীতে মধুৰ স্মৃতি আনে?', 'Nepali': 'कुन संगीतले मीठो सम्झना दिन्छ?'},
-                'Which music brings comfort and happy memories?',
-            ),
-            'options': [_NT({'Assamese': 'হেভি মেটেল', 'Nepali': 'हेवी मेटल'}, 'Heavy Metal'),
-                        _NT({'Assamese': 'টেকনো বিট', 'Nepali': 'टेक्नो बिट'}, 'Techno Beat'),
-                        music,
-                        _NT({'Assamese': 'অপেৰা', 'Nepali': 'ओपेरा'}, 'Opera')],
-            'correct_index': 2,
-            'hint': _NT({'Assamese': 'ঘৰৰ পৰম্পৰাগত সুৰ।', 'Nepali': 'घरको परम्परागत धुन।'}, 'Warm traditional melody from home.'),
-            'emoji': '🎵',
-        },
-        {
-            'question': _NT(
-                {'Assamese': 'জীৱনত কোনটো ভূমিকা গুৰুত্বপূৰ্ণ আছিল?', 'Nepali': 'जीवनमा कुन भूमिका महत्त्वपूर्ण थियो?'},
-                'Which role was an important part of life and daily pride?',
-            ),
-            'options': [_NT({'Assamese': 'মহাকাশচাৰী', 'Nepali': 'अन्तरिक्षयात्री'}, 'Astronaut'),
-                        _NT({'Assamese': 'সাগৰ ডুবুৰী', 'Nepali': 'समुद्री गोताखोर'}, 'Deep Sea Diver'),
-                        _NT({'Assamese': 'ৰেচ কাৰ চালক', 'Nepali': 'रेस कार चालक'}, 'Race Car Driver'),
-                        occupation],
-            'correct_index': 3,
-            'hint': _NT({'Assamese': f'{state}-ৰ জীৱনৰ সৈতে সংলগ্ন।', 'Nepali': f'{state}को जीवनसँग जोडिएको।'}, f'Connected to life in {state}.'),
-            'emoji': '🏡',
-        },
-    ]
-    for step in routine:
-        if isinstance(step, dict) and step.get('time') and step.get('task'):
-            seed_templates.append({
-                'question': _NT(
-                    {'Assamese': f'{step["time"]}-ত কি নিৰ্ধাৰিত থাকে?', 'Nepali': f'{step["time"]}मा के तय छ?'},
-                    f'What is normally scheduled around {step["time"]}?',
-                ),
-                'options': [step['task'],
-                             _NT({'Assamese': 'মধ্যৰাতিৰ ড্ৰাইভ', 'Nepali': 'मध्यरातको यात्रा'}, 'Midnight Drive'),
-                             _NT({'Assamese': 'স্নোবৰ্ডিং', 'Nepali': 'स्नोबोर्डिङ'}, 'Snowboarding'),
-                             _NT({'Assamese': 'দেৰি ৰাতিৰ ছবি', 'Nepali': 'राती चलचित्र'}, 'Late Night Movie')],
-                'correct_index': 0,
-                'hint': _NT({'Assamese': 'আপোনাৰ দৈনন্দিন ৰুটিনৰ অংশ।', 'Nepali': 'तपाईंको दैनिक दिनचर्याको भाग।'}, 'Part of your daily routine.'),
-                'emoji': '⏰',
-            })
+    if not valid:
+        return calibrated[:target_count]
 
-    i = 0
-    while len(valid) < target_count:
-        tpl = seed_templates[i % len(seed_templates)]
-        q_text = tpl['question']
-        opts = list(tpl['options'])
-        hint_text = tpl['hint']
-        # question_en / options_en store the English version for bilingual toggle.
-        # Since seed templates are already localised via _native_text, we keep them
-        # as-is for native and store a plain English fallback derived from the template.
-        valid.append({
-            'id': f'{fallback_prefix}_gen_{len(valid)}',
-            'question': q_text,
-            'question_en': q_text,  # English always set identically for fallback toggle
-            'options': opts,
-            'options_en': opts,
-            'correct_index': tpl['correct_index'],
-            'hint': hint_text,
-            'hint_en': hint_text,
-            'emoji': tpl['emoji'],
-            'tone_seq': None,
-        })
-        i += 1
-
+    for q in calibrated:
+        if len(valid) >= target_count:
+            break
+        if not any(v.get('id') == q.get('id') for v in valid):
+            valid.append(q)
     return valid[:target_count]
 
 
@@ -580,8 +322,12 @@ Return ONLY valid JSON:
 Each item MUST have: "question", "question_en", "options" (4 strings), "options_en" (4 strings), "correct_index" (0..3), "hint", "hint_en", "emoji".
 """
     ai_res = _call_gemini_json(prompt)
-    if not ai_res:
-        return None
+    if not ai_res or not isinstance(ai_res, dict):
+        return {
+            'culture_quiz': get_culture_quiz_for_level(patient, target_difficulty),
+            'routine_quiz': get_routine_quiz_for_level(patient, target_difficulty),
+            'pattern_quiz': get_pattern_quiz_for_level(patient, target_difficulty),
+        }
     return {
         'culture_quiz': _normalize_kbc_questions(ai_res.get('culture_quiz'), 'culture', patient, target_difficulty, 8),
         'routine_quiz': _normalize_kbc_questions(ai_res.get('routine_quiz'), 'routine', patient, target_difficulty, 8),
@@ -987,6 +733,13 @@ Context:
 
 def build_customized_game_pack(patient: Dict[str, Any]) -> Dict[str, Any]:
     diff = int(patient.get('current_difficulty', 2))
+    diff = max(1, min(5, diff))
+
+    # Pull level-calibrated quizzes so questions and options dynamically adapt to each level
+    culture_q = patient.get(f'culture_quiz_lvl_{diff}') or get_culture_quiz_for_level(patient, diff)
+    routine_q = patient.get(f'routine_quiz_lvl_{diff}') or get_routine_quiz_for_level(patient, diff)
+    pattern_q = patient.get(f'pattern_quiz_lvl_{diff}') or get_pattern_quiz_for_level(patient, diff)
+
     return {
         'difficulty': diff,
         'patient_name': patient.get('name'),
@@ -994,9 +747,9 @@ def build_customized_game_pack(patient: Dict[str, Any]) -> Dict[str, Any]:
         'state': patient.get('state', 'Assam'),
         'family_cards': patient.get('family_members', []),
         'culture_cards': patient.get('custom_culture_cards', []),
-        'culture_quiz': (patient.get('culture_quiz') or _normalize_kbc_questions([], 'culture', patient, diff, 8))[:8],
-        'routine_quiz': (patient.get('routine_quiz') or _normalize_kbc_questions([], 'routine', patient, diff, 8))[:8],
-        'pattern_quiz': (patient.get('pattern_quiz') or _normalize_kbc_questions([], 'pattern', patient, diff, 8))[:8],
+        'culture_quiz': culture_q[:8],
+        'routine_quiz': routine_q[:8],
+        'pattern_quiz': pattern_q[:5],
         'routine_steps': patient.get('daily_routine', []),
         'calming_cues': patient.get('calming_cues', ''),
     }

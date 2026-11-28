@@ -648,7 +648,15 @@ export default function SetupWizard() {
                       <img
                         src={m.photo}
                         alt={m.name}
-                        style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 10, marginBottom: 8 }}
+                        style={{
+                          width: '100%',
+                          height: 180,
+                          maxHeight: 180,
+                          objectFit: 'contain',
+                          background: 'var(--surface-soft, #f1f5f9)',
+                          borderRadius: 10,
+                          marginBottom: 8,
+                        }}
                       />
                     )}
                     <div style={{ fontWeight: 700 }}>{m.name}</div>

@@ -485,7 +485,16 @@ export const FamilyMemoryGame = memo(function FamilyMemoryGame({
             src={currentCard.photo}
             alt="Guess this family member"
             referrerPolicy="no-referrer"
-            style={{ width: 180, height: 180, objectFit: 'cover', borderRadius: 14, marginBottom: 10 }}
+            style={{
+              width: 220,
+              height: 220,
+              objectFit: 'contain',
+              background: 'var(--surface, #f8fafc)',
+              borderRadius: 14,
+              marginBottom: 12,
+              margin: '0 auto',
+              display: 'block',
+            }}
           />
         ) : (
           <div style={{ fontSize: '3.5rem', marginBottom: 8 }}>👤</div>

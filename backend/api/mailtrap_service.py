@@ -4,6 +4,7 @@ Sends alerts to ALL connected family members on extraordinary performance
 or critical decline, and logs every alert in MongoDB.
 """
 import smtplib
+import threading
 import uuid
 from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
@@ -130,28 +131,9 @@ def send_family_alert(
     delivery_status = 'logged_only'
     delivery_error = None
 
-    if family_emails and settings.MAILTRAP_USER and settings.MAILTRAP_PASS:
-        try:
-            msg = MIMEMultipart('alternative')
-            msg['Subject'] = subject
-            msg['From'] = settings.FROM_EMAIL
-            msg['To'] = ', '.join(family_emails)
-            msg.attach(MIMEText(text_body, 'plain'))
-            msg.attach(MIMEText(html_body, 'html'))
-
-            with smtplib.SMTP(settings.MAILTRAP_HOST, settings.MAILTRAP_PORT, timeout=10) as server:
-                server.starttls()
-                server.login(settings.MAILTRAP_USER, settings.MAILTRAP_PASS)
-                server.sendmail(settings.FROM_EMAIL, family_emails, msg.as_string())
-            delivery_status = 'sent_via_mailtrap'
-        except Exception as exc:
-            delivery_status = 'smtp_failed'
-            delivery_error = str(exc)
-    elif not family_emails:
-        delivery_status = 'no_family_emails'
-
+    alert_id = str(uuid.uuid4())
     alert_doc = {
-        'id': str(uuid.uuid4()),
+        'id': alert_id,
         'patient_id': patient.get('id'),
         'caregiver_id': patient.get('caregiver_id'),
         'alert_type': alert_type,
@@ -160,9 +142,40 @@ def send_family_alert(
         'recommendations': recommendations,
         'metrics': metrics,
         'recipients': family_emails,
-        'delivery_status': delivery_status,
-        'delivery_error': delivery_error,
+        'delivery_status': 'sent_via_mailtrap' if family_emails and settings.MAILTRAP_USER and settings.MAILTRAP_PASS else ('no_family_emails' if not family_emails else 'logged_only'),
+        'delivery_error': None,
         'created_at': datetime.now(timezone.utc).isoformat(),
     }
     get_collection('alerts').insert_one(dict(alert_doc))
+
+    if family_emails and settings.MAILTRAP_USER and settings.MAILTRAP_PASS:
+        def _dispatch_smtp_bg(target_recipients, mail_subj, mail_txt, mail_html, doc_id):
+            try:
+                msg = MIMEMultipart('alternative')
+                msg['Subject'] = mail_subj
+                msg['From'] = settings.FROM_EMAIL
+                msg['To'] = ', '.join(target_recipients)
+                msg.attach(MIMEText(mail_txt, 'plain'))
+                msg.attach(MIMEText(mail_html, 'html'))
+
+                with smtplib.SMTP(settings.MAILTRAP_HOST, settings.MAILTRAP_PORT, timeout=12) as server:
+                    server.starttls()
+                    server.login(settings.MAILTRAP_USER, settings.MAILTRAP_PASS)
+                    server.sendmail(settings.FROM_EMAIL, target_recipients, msg.as_string())
+                get_collection('alerts').update_one(
+                    {'id': doc_id},
+                    {'$set': {'delivery_status': 'sent_via_mailtrap'}}
+                )
+            except Exception as exc:
+                get_collection('alerts').update_one(
+                    {'id': doc_id},
+                    {'$set': {'delivery_status': 'smtp_failed', 'delivery_error': str(exc)}}
+                )
+
+        threading.Thread(
+            target=_dispatch_smtp_bg,
+            args=(family_emails, subject, text_body, html_body, alert_id),
+            daemon=True
+        ).start()
+
     return alert_doc

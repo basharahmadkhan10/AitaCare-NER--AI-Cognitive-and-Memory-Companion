@@ -122,6 +122,9 @@ export default function CaregiverDashboard() {
               {summary.criticality_tier}
             </span>
           </div>
+          <div style={{ fontSize: '0.82rem', color: 'var(--muted)', marginTop: 8 }}>
+            {summary.day_wise_summary?.tier_reason || `Evaluated dynamically after every 3 training tests (Total sessions: ${summary.total_sessions || 0})`}
+          </div>
         </div>
 
         <div className="card">

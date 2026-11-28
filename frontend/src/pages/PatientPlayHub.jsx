@@ -416,7 +416,16 @@ export default function PatientPlayHub() {
                       src={m.photo}
                       alt={m.name}
                       referrerPolicy="no-referrer"
-                      style={{ width: '100%', height: 110, maxHeight: 110, objectFit: 'cover', objectPosition: 'center top', borderRadius: 10, marginBottom: 8 }}
+                      style={{
+                        width: '100%',
+                        height: 200,
+                        maxHeight: 200,
+                        objectFit: 'contain',
+                        background: 'var(--surface, #f1f5f9)',
+                        borderRadius: 12,
+                        marginBottom: 10,
+                        display: 'block',
+                      }}
                     />
                   )}
                   <strong style={{ fontSize: '1.1rem' }}>{m.name}</strong>

@@ -276,10 +276,14 @@ def submit_game_session(request):
         'day_wise_summary': ai_decision.get('day_wise_summary'),
         'updated_at': datetime.now(timezone.utc).isoformat(),
     }
-    if ai_decision['next_difficulty'] != patient.get('current_difficulty'):
-        adapted_quizzes = generate_quizzes_for_difficulty(patient, ai_decision['next_difficulty'])
+    next_diff = ai_decision['next_difficulty']
+    if next_diff != patient.get('current_difficulty'):
+        adapted_quizzes = generate_quizzes_for_difficulty(patient, next_diff)
         if adapted_quizzes:
             update_fields.update(adapted_quizzes)
+            update_fields[f'culture_quiz_lvl_{next_diff}'] = adapted_quizzes.get('culture_quiz', [])
+            update_fields[f'routine_quiz_lvl_{next_diff}'] = adapted_quizzes.get('routine_quiz', [])
+            update_fields[f'pattern_quiz_lvl_{next_diff}'] = adapted_quizzes.get('pattern_quiz', [])
 
     patients_col.update_one({'id': patient['id']}, {'$set': update_fields})
 
