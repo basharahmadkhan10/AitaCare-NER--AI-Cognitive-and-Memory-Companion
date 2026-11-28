@@ -81,21 +81,17 @@ export default function PatientPlayHub() {
 
   const playRoutineAudio = useCallback(
     (item) => {
-      // Reminders always speak in the patient's native language for audio accessibility.
-      // Even if UI is in English mode, the voice reminder uses the native tongue.
-      const nativeLang = patient?.primary_language || 'English';
-      const nativeSpeechText = formatReminderSpeech(nativeLang, item.time, item.task);
+      // In English mode: speaks standard clear English reminder
+      // In Native mode: plays personal recorded voice if available
       if (item.audio_note) {
-        // Personal recorded audio takes highest priority
         const audio = new Audio(item.audio_note);
-        audio.play().catch(() => {
-          speakReminder(nativeSpeechText, 'native');
-        });
-      } else {
-        speakReminder(nativeSpeechText, 'native');
+        audio.play().catch(() => {});
+      } else if (uiLang === 'english') {
+        const speechText = `Gentle reminder for ${item.time}. It is time for ${item.task}.`;
+        speakWithProfile(speechText, voiceProfile, 'en-IN');
       }
     },
-    [patient?.primary_language, speakReminder]
+    [uiLang, voiceProfile]
   );
 
   const routineReminders = useMemo(
@@ -284,13 +280,15 @@ export default function PatientPlayHub() {
               >
                 Okay, Got It
               </button>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => playRoutineAudio(activeAlarm)}
-              >
-                <Volume2 size={18} /> Repeat
-              </button>
+              {(uiLang === 'english' || activeAlarm.audio_note) && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => playRoutineAudio(activeAlarm)}
+                >
+                  <Volume2 size={18} /> Repeat
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -553,29 +551,36 @@ export default function PatientPlayHub() {
               </h2>
             </div>
             <p style={{ color: 'var(--muted)', marginTop: 0 }}>
-              Tap any reminder to hear it in {uiLang === 'english' ? 'English' : `${patient.primary_language} / Recorded Voice`} (alarms also pop up automatically):
+              {uiLang === 'english'
+                ? 'Tap any reminder to hear audio prompt (alarms also pop up automatically):'
+                : 'Daily routine schedule for the patient (switch to English above to enable audio read-aloud):'}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {routineReminders.length === 0 ? (
                 <p style={{ color: 'var(--muted)' }}>No routine alarms added yet.</p>
               ) : (
-                routineReminders.map((r, i) => (
-                  <button
-                    key={`${r.time}-${i}`}
-                    type="button"
-                    className="btn btn-outline"
-                    style={{ justifyContent: 'space-between', textAlign: 'left' }}
-                    onClick={() => playRoutineAudio(r)}
-                  >
-                    <span>
-                      <strong>{r.time}</strong> — {uiLang === 'english' ? r.task : translateRoutineTask(r.task, patient?.primary_language)}
-                      {r.audio_note && uiLang !== 'english' && (
-                        <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice</span>
+                routineReminders.map((r, i) => {
+                  const hasAudio = uiLang === 'english' || Boolean(r.audio_note);
+                  return (
+                    <button
+                      key={`${r.time}-${i}`}
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ justifyContent: 'space-between', textAlign: 'left', cursor: hasAudio ? 'pointer' : 'default' }}
+                      onClick={() => hasAudio && playRoutineAudio(r)}
+                    >
+                      <span>
+                        <strong>{r.time}</strong> — {uiLang === 'english' ? r.task : translateRoutineTask(r.task, patient?.primary_language)}
+                        {r.audio_note && (
+                          <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice</span>
+                        )}
+                      </span>
+                      {hasAudio && (
+                        <Volume2 size={18} color="var(--primary)" />
                       )}
-                    </span>
-                    <Volume2 size={18} color="var(--primary)" />
-                  </button>
-                ))
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>

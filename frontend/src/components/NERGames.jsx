@@ -334,26 +334,30 @@ export const KBCQuizGame = memo(function KBCQuizGame({
         })}
       </div>
 
-      {/* Dedicated Cyan Helping Toolbar (No Duplicate 50-50) */}
+      {/* Dedicated Helping Toolbar — Audio buttons available when English is selected */}
       <div className="help-toolbar">
         <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--primary-dark)' }}>
           Need Help?
         </span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-help-cyan"
-            onClick={() => speakQuestion(currentQ)}
-          >
-            <Volume2 size={17} /> {labels?.listenQuestion || 'Listen Question'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-help-cyan"
-            onClick={() => setAutoRead((v) => !v)}
-          >
-            {autoRead ? (labels?.autoReadOn || 'Auto-Read: ON') : (labels?.autoReadOff || 'Auto-Read: OFF')}
-          </button>
+          {uiLang === 'english' && (
+            <>
+              <button
+                type="button"
+                className="btn btn-help-cyan"
+                onClick={() => speakQuestion(currentQ)}
+              >
+                <Volume2 size={17} /> {labels?.listenQuestion || 'Listen Question'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-help-cyan"
+                onClick={() => setAutoRead((v) => !v)}
+              >
+                {autoRead ? (labels?.autoReadOn || 'Auto-Read: ON') : (labels?.autoReadOff || 'Auto-Read: OFF')}
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn btn-help-cyan"
