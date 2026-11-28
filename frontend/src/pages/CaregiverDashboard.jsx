@@ -160,7 +160,7 @@ export default function CaregiverDashboard() {
           )}
 
           <div className="no-print" style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-            <label className="label">Patient Voice &amp; Accent (Male / Female Options)</label>
+            <label className="label">Patient Voice &amp; Accent (3 Options)</label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <select
                 value={voiceId}

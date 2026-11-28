@@ -1,48 +1,50 @@
 /**
- * 4 Male/Female Accent Voice Profiles for Elder-Friendly Speech Synthesis.
- * Caregivers can switch profiles directly from Caregiver Dashboard.
+ * 3 Distinct Voice & Accent Profiles for Elder-Friendly Speech Synthesis
+ * (100% free & unlimited via browser Web Speech API).
  */
 export const VOICE_PROFILES = [
   {
-    id: 'indian_female_calm',
-    label: 'Indian Female — Calm & Warm',
+    id: 'indian_calm',
+    label: 'Indian Accent — Calm & Warm',
     lang: 'en-IN',
-    pitch: 1.08,
+    pitch: 1.0,
     rate: 0.84,
-    keywords: ['neerja', 'heera', 'lekha', 'veena', 'female', 'woman', 'en-in', 'hi-in'],
+    keywords: ['en-in', 'india', 'ravi', 'prabhat', 'neerja', 'heera', 'lekha'],
   },
   {
-    id: 'indian_male_warm',
-    label: 'Indian Male — Steady & Clear',
-    lang: 'en-IN',
-    pitch: 0.86,
-    rate: 0.85,
-    keywords: ['prabhat', 'ravi', 'hemant', 'male', 'man', 'en-in'],
-  },
-  {
-    id: 'british_female_soft',
-    label: 'British Female — Soft & Slow',
+    id: 'british_gentle',
+    label: 'British Accent — Clear & Gentle',
     lang: 'en-GB',
-    pitch: 1.05,
-    rate: 0.8,
-    keywords: ['libby', 'sonia', 'hazel', 'serena', 'kate', 'en-gb'],
+    pitch: 1.06,
+    rate: 0.82,
+    keywords: ['en-gb', 'uk', 'british', 'george', 'hazel', 'sonia', 'libby', 'daniel'],
   },
   {
-    id: 'neutral_male_deep',
-    label: 'Neutral Male — Deep & Slow',
+    id: 'deep_slow',
+    label: 'Deep Relaxed — Extra Slow Pace',
     lang: 'en-US',
-    pitch: 0.82,
-    rate: 0.82,
-    keywords: ['daniel', 'george', 'david', 'mark', 'alex', 'en-gb', 'en-us'],
+    pitch: 0.78,
+    rate: 0.76,
+    keywords: ['en-us', 'david', 'mark', 'alex', 'zira', 'us'],
   },
 ];
 
+// Preload browser voices asynchronously when supported
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    window.speechSynthesis.getVoices();
+  };
+}
+
 export function getSavedVoiceProfileId(patientVoice) {
-  return patientVoice || localStorage.getItem('aitacare_voice_profile') || 'indian_female_calm';
+  const saved = patientVoice || localStorage.getItem('aitacare_voice_profile');
+  if (VOICE_PROFILES.some((v) => v.id === saved)) return saved;
+  return 'indian_calm';
 }
 
 export function speakWithProfile(text, profileId, overrideLangCode) {
-  if (!text || !('speechSynthesis' in window)) return;
+  if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
 
   const profile = VOICE_PROFILES.find((v) => v.id === profileId) || VOICE_PROFILES[0];

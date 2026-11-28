@@ -26,11 +26,15 @@ ALLOWED_RETEST_ACTIONS = {
 
 def _call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
     api_key = getattr(settings, 'GEMINI_API_KEY', '').strip()
-    model = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash').strip()
+    primary_model = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash').strip()
     if not api_key:
         return None
 
-    url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}'
+    # Free-tier resilient model cascade (falls back to deterministic engine if quota/network fails)
+    models_to_try = [primary_model]
+    if primary_model != 'gemini-2.0-flash-lite':
+        models_to_try.append('gemini-2.0-flash-lite')
+
     body = json.dumps({
         'contents': [{'parts': [{'text': prompt}]}],
         'generationConfig': {
@@ -40,21 +44,24 @@ def _call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
         },
     }).encode('utf-8')
 
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method='POST',
-        headers={'Content-Type': 'application/json'},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            raw = json.loads(resp.read().decode('utf-8'))
-            text = raw['candidates'][0]['content']['parts'][0]['text']
-            parsed = json.loads(text)
-            return parsed if isinstance(parsed, dict) else None
-    except Exception as exc:
-        print(f'[AI] Gemini API call failed ({exc}), using deterministic safety fallback.')
-        return None
+    for model in models_to_try:
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}'
+        req = urllib.request.Request(
+            url,
+            data=body,
+            method='POST',
+            headers={'Content-Type': 'application/json'},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                raw = json.loads(resp.read().decode('utf-8'))
+                text = raw['candidates'][0]['content']['parts'][0]['text']
+                parsed = json.loads(text)
+                if isinstance(parsed, dict):
+                    return parsed
+        except Exception as exc:
+            print(f'[AI] Gemini model {model} failed ({exc}), trying next fallback.')
+    return None
 
 
 def _native_text(native_map: Dict[str, str], lang: str, english_text: str) -> str:

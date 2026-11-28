@@ -175,7 +175,7 @@ def patient_setup_view(request):
         'connected_family_emails': family_emails,
         'caregiver_phone': (data.get('caregiver_phone') or request.auth_user.get('phone') or '').strip(),
         'caregiver_pin': str(data.get('caregiver_pin') or '1234').strip()[:8],
-        'voice_profile': data.get('voice_profile', 'indian_female_calm'),
+        'voice_profile': data.get('voice_profile', 'indian_calm'),
         'criticality_score': ai_baseline['criticality_score'],
         'criticality_tier': ai_baseline['criticality_tier'],
         'current_difficulty': ai_baseline['initial_difficulty'],
@@ -366,7 +366,7 @@ def upload_media_view(request):
 def update_voice_profile_view(request):
     """Updates the preferred TTS voice & accent profile from Caregiver Dashboard."""
     caregiver_id = request.auth_user['id']
-    voice_profile = (request.data.get('voice_profile') or 'indian_female_calm').strip()
+    voice_profile = (request.data.get('voice_profile') or 'indian_calm').strip()
     get_collection('patients').update_one(
         {'caregiver_id': caregiver_id},
         {'$set': {'voice_profile': voice_profile, 'updated_at': datetime.now(timezone.utc).isoformat()}},
