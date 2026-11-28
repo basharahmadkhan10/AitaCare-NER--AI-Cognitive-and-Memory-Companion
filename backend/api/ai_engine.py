@@ -368,11 +368,15 @@ def sanitize_session_ai_decision(
         guardrail_notes.append('Clamped difficulty jump to max +/-1 step.')
 
     frustration_guard = bool(ai_res.get('frustration_guard', False))
-    if fatigue_reported or consecutive_wrong >= 2 or accuracy < 45:
+    if fatigue_reported or accuracy < 45 or (consecutive_wrong >= 4 and accuracy < 70):
         frustration_guard = True
         if next_diff > current_diff:
             next_diff = max(1, current_diff - 1)
             guardrail_notes.append('Prevented difficulty increase during low accuracy/fatigue.')
+    elif accuracy >= 80 and not fatigue_reported and next_diff < current_diff:
+        next_diff = current_diff
+        frustration_guard = False
+        guardrail_notes.append('Prevented difficulty decrease during strong recall (>= 80%).')
 
     diff_action = ai_res.get('difficulty_action')
     if diff_action not in ALLOWED_DIFF_ACTIONS:
@@ -646,7 +650,7 @@ Context:
     difficulty_action = 'maintain'
     frustration_guard = False
 
-    if consecutive_wrong >= 2 or accuracy < 45 or fatigue_reported:
+    if fatigue_reported or accuracy < 45 or (consecutive_wrong >= 4 and accuracy < 70):
         next_diff = max(1, current_diff - 1)
         difficulty_action = 'decreased' if next_diff < current_diff else 'held_at_minimum'
         frustration_guard = True
