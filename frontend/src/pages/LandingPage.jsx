@@ -204,7 +204,7 @@ export default function LandingPage() {
             <div className="grid-3">
               <div className="card" style={{ background: 'var(--surface-soft)', boxShadow: 'none' }}>
                 <Gamepad2 size={24} color="var(--primary)" />
-                <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>20-Question Memory Games</h3>
+                <h3 style={{ margin: '10px 0 6px', fontSize: '1.05rem' }}>8-Question Memory Games</h3>
                 <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
                   Familiar NER culture, daily routine, sound patterns, and uploaded family photos with Read-Aloud voice &amp; Cyan help buttons.
                 </p>

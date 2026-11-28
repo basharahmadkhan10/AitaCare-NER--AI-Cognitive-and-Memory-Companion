@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aitacare-ner-v3';
+const CACHE_NAME = 'aitacare-ner-v4';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/favicon.svg', '/logo.jpg'];
 
 self.addEventListener('install', (event) => {
@@ -17,13 +17,14 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-First strategy: always load fresh updates when online, fallback to cache when offline
+// Network-First strategy with safe Chromium ERR_CACHE_MISS guard
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (
     event.request.method !== 'GET' ||
     url.origin !== self.location.origin ||
-    url.pathname.startsWith('/api/')
+    url.pathname.startsWith('/api/') ||
+    (event.request.cache === 'only-if-cached' && event.request.mode !== 'same-origin')
   ) {
     return;
   }
@@ -31,14 +32,20 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok) {
+        if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return response;
       })
-      .catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match('/index.html'))
-      )
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') {
+          const indexShell = await caches.match('/index.html');
+          if (indexShell) return indexShell;
+        }
+        return Response.error();
+      })
   );
 });

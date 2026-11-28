@@ -6,7 +6,12 @@ import {
   setCachedData,
 } from '../utils/offlineStore';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+function normalizeApiBase(rawUrl) {
+  const base = (rawUrl || 'http://127.0.0.1:8000/api').trim().replace(/\/+$/, '');
+  return base.endsWith('/api') ? base : `${base}/api`;
+}
+
+const API_BASE = normalizeApiBase(import.meta.env.VITE_API_URL);
 
 function getStoredTokens() {
   try {
@@ -142,6 +147,14 @@ export async function uploadFamilyPhoto(fileDataUri, fileName) {
   return apiRequest('/media/upload/', {
     method: 'POST',
     body: JSON.stringify({ file_data: fileDataUri, file_name: fileName }),
+  });
+}
+
+export async function saveVoiceProfile(voiceProfile) {
+  localStorage.setItem('aitacare_voice_profile', voiceProfile);
+  return apiRequest('/patient/voice/', {
+    method: 'POST',
+    body: JSON.stringify({ voice_profile: voiceProfile }),
   });
 }
 

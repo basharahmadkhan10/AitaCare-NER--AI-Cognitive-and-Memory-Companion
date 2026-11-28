@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HelpCircle, PauseCircle, Sparkles, Volume2 } from 'lucide-react';
+import { speakWithProfile } from '../utils/voiceProfiles';
 
 function playInstrumentSound(soundId) {
   try {
@@ -85,33 +86,33 @@ export const KBCQuizGame = memo(function KBCQuizGame({
   questions,
   difficulty,
   labels,
+  voiceProfile,
   onComplete,
 }) {
-  const quizList = useMemo(() => (questions || []).slice(0, 20), [questions]);
+  const quizList = useMemo(() => (questions || []).slice(0, 8), [questions]);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [wrongStreak, setWrongStreak] = useState(0);
   const [maxWrong, setMaxWrong] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [showHint, setShowHint] = useState(false);
-  const [hiddenOpts, setHiddenOpts] = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(null);
   const [autoRead, setAutoRead] = useState(false);
   const startRef = useRef(Date.now());
 
   const currentQ = quizList[index];
 
-  const speakQuestion = useCallback((qObj) => {
-    if (!qObj || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const optsText = (qObj.options || [])
-      .slice(0, 4)
-      .map((o, i) => `Option ${OPTION_LABELS[i]}: ${o}`)
-      .join('. ');
-    const utter = new SpeechSynthesisUtterance(`${qObj.question}. ${optsText}`);
-    utter.rate = 0.85;
-    window.speechSynthesis.speak(utter);
-  }, []);
+  const speakQuestion = useCallback(
+    (qObj) => {
+      if (!qObj) return;
+      const optsText = (qObj.options || [])
+        .slice(0, 4)
+        .map((o, i) => `Option ${OPTION_LABELS[i]}: ${o}`)
+        .join('. ');
+      speakWithProfile(`${qObj.question}. ${optsText}`, voiceProfile);
+    },
+    [voiceProfile]
+  );
 
   useEffect(() => {
     if (autoRead && currentQ) {
@@ -132,13 +133,6 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       }, idx * 600);
     });
   }, [currentQ]);
-
-  const handleFiftyFifty = useCallback(() => {
-    if (!currentQ || hiddenOpts.length > 0 || selectedIdx !== null) return;
-    const wrongIndices = [0, 1, 2, 3].filter((i) => i !== currentQ.correct_index);
-    setHiddenOpts(wrongIndices.slice(0, 2));
-    setHintsUsed((h) => h + 1);
-  }, [currentQ, hiddenOpts.length, selectedIdx]);
 
   const handleChoose = useCallback(
     (optIdx) => {
@@ -162,7 +156,6 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       setTimeout(() => {
         setSelectedIdx(null);
         setShowHint(false);
-        setHiddenOpts([]);
         if (index + 1 >= quizList.length) {
           const total = quizList.length;
           const finalScore = isRight ? score + 1 : score;
@@ -188,7 +181,7 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       <div style={{ textAlign: 'center', padding: 24 }}>
         <h3>No Questions Ready Yet</h3>
         <p style={{ color: 'var(--muted)' }}>
-          Please save Setup Mode once so Gemini AI can generate your 20 customized questions.
+          Please save Setup Mode once so Gemini AI can generate your 8 customized questions.
         </p>
       </div>
     );
@@ -267,7 +260,6 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       {/* 4 Neutral Elevated Answer Cards — Visually Distinct from Cyan Help Buttons */}
       <div className="grid-2" style={{ marginBottom: 18 }}>
         {currentQ.options.slice(0, 4).map((opt, optIdx) => {
-          const isHidden = hiddenOpts.includes(optIdx);
           const isChosen = selectedIdx === optIdx;
           const isCorrect = optIdx === currentQ.correct_index;
 
@@ -281,10 +273,9 @@ export const KBCQuizGame = memo(function KBCQuizGame({
             <button
               key={optIdx}
               type="button"
-              disabled={isHidden || selectedIdx !== null}
+              disabled={selectedIdx !== null}
               onClick={() => handleChoose(optIdx)}
               className={`option-card ${stateClass}`}
-              style={{ opacity: isHidden ? 0.25 : 1 }}
             >
               <span className="option-badge">{OPTION_LABELS[optIdx]}</span>
               <span>{opt}</span>
@@ -293,7 +284,7 @@ export const KBCQuizGame = memo(function KBCQuizGame({
         })}
       </div>
 
-      {/* Dedicated Cyan Helping Toolbar */}
+      {/* Dedicated Cyan Helping Toolbar (No Duplicate 50-50) */}
       <div className="help-toolbar">
         <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--primary-dark)' }}>
           Need Help?
@@ -312,14 +303,6 @@ export const KBCQuizGame = memo(function KBCQuizGame({
             onClick={() => setAutoRead((v) => !v)}
           >
             {autoRead ? (labels?.autoReadOn || 'Auto-Read: ON') : (labels?.autoReadOff || 'Auto-Read: OFF')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-help-cyan"
-            disabled={hiddenOpts.length > 0 || selectedIdx !== null}
-            onClick={handleFiftyFifty}
-          >
-            {labels?.lifeline5050 || '50-50 Lifeline'}
           </button>
           <button
             type="button"

@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { submitGameSessionSmart } from '../services/api';
 import { getPatientLabels } from '../utils/nerTranslations';
+import { getSavedVoiceProfileId, speakWithProfile } from '../utils/voiceProfiles';
 import {
   FamilyMemoryGame,
   KBCQuizGame,
@@ -37,6 +38,7 @@ export default function PatientPlayHub() {
   const [showMemoryBook, setShowMemoryBook] = useState(false);
   const [showCalmModal, setShowCalmModal] = useState(false);
   const [activeAlarm, setActiveAlarm] = useState(null);
+  const [reminderLang, setReminderLang] = useState('person'); // 'person' | 'english'
   const triggeredAlarmsRef = useRef(new Set());
 
   const labels = useMemo(
@@ -44,15 +46,44 @@ export default function PatientPlayHub() {
     [patient?.primary_language]
   );
 
-  const speakReminder = useCallback((text) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.85;
-      utter.pitch = 1.0;
-      window.speechSynthesis.speak(utter);
-    }
-  }, []);
+  const voiceProfile = useMemo(
+    () => getSavedVoiceProfileId(patient?.voice_profile),
+    [patient?.voice_profile]
+  );
+
+  const speakReminder = useCallback(
+    (text, forceLang) => {
+      const langMode = forceLang || reminderLang;
+      let langCode;
+      if (langMode === 'english') {
+        langCode = 'en-IN';
+      } else {
+        const langMap = {
+          Assamese: 'as-IN',
+          Nepali: 'ne-NP',
+          Bodo: 'hi-IN',
+          'Manipuri (Meiteilon)': 'bn-IN',
+        };
+        langCode = langMap[patient?.primary_language];
+      }
+      speakWithProfile(text, voiceProfile, langCode);
+    },
+    [patient?.primary_language, reminderLang, voiceProfile]
+  );
+
+  const playRoutineAudio = useCallback(
+    (item) => {
+      if (reminderLang === 'person' && item.audio_note) {
+        const audio = new Audio(item.audio_note);
+        audio.play().catch(() => {
+          speakReminder(`Gentle reminder for ${item.time}. It is time for ${item.task}.`);
+        });
+      } else {
+        speakReminder(`Gentle reminder for ${item.time}. It is time for ${item.task}.`, reminderLang);
+      }
+    },
+    [reminderLang, speakReminder]
+  );
 
   const routineReminders = useMemo(
     () => gamePack?.routine_steps || patient?.daily_routine || [],
@@ -76,7 +107,7 @@ export default function PatientPlayHub() {
           if (!triggeredAlarmsRef.current.has(alarmKey)) {
             triggeredAlarmsRef.current.add(alarmKey);
             setActiveAlarm(item);
-            speakReminder(`Gentle reminder for ${item.time}. It is time for ${item.task}.`);
+            playRoutineAudio(item);
             break;
           }
         }
@@ -85,13 +116,13 @@ export default function PatientPlayHub() {
     checkAlarms();
     const timer = setInterval(checkAlarms, 20000);
     return () => clearInterval(timer);
-  }, [routineReminders, speakReminder]);
+  }, [playRoutineAudio, routineReminders]);
 
   const playFamilyVoice = useCallback(
     (member) => {
       if (member.audio_note) {
         const audio = new Audio(member.audio_note);
-        audio.play().catch(() => {});
+        audio.play().catch(() => { });
       } else {
         speakReminder(`This is ${member.name}, your ${member.relation}. ${member.note || ''}`);
       }
@@ -207,7 +238,7 @@ export default function PatientPlayHub() {
               <button
                 type="button"
                 className="btn btn-outline"
-                onClick={() => speakReminder(`Time for ${activeAlarm.task}`)}
+                onClick={() => playRoutineAudio(activeAlarm)}
               >
                 <Volume2 size={18} /> Repeat
               </button>
@@ -340,11 +371,12 @@ export default function PatientPlayHub() {
           </button>
           {activeGame === 'culture' && (
             <KBCQuizGame
-              title="NER Cultural & Heritage Quiz (20 Questions)"
+              title={labels.cultureGameTitle}
               gameType="ner_culture"
               questions={gamePack?.culture_quiz || []}
               difficulty={difficulty}
               labels={labels}
+              voiceProfile={voiceProfile}
               onComplete={handleGameComplete}
             />
           )}
@@ -357,21 +389,23 @@ export default function PatientPlayHub() {
           )}
           {activeGame === 'routine' && (
             <KBCQuizGame
-              title="My Daily Life Quiz (20 Questions)"
+              title={labels.routineGameTitle}
               gameType="daily_routine"
               questions={gamePack?.routine_quiz || []}
               difficulty={difficulty}
               labels={labels}
+              voiceProfile={voiceProfile}
               onComplete={handleGameComplete}
             />
           )}
           {activeGame === 'pattern' && (
             <KBCQuizGame
-              title="Folk Tone & Memory Quiz (20 Questions)"
+              title={labels.patternGameTitle}
               gameType="folk_pattern"
               questions={gamePack?.pattern_quiz || []}
               difficulty={difficulty}
               labels={labels}
+              voiceProfile={voiceProfile}
               onComplete={handleGameComplete}
             />
           )}
@@ -391,7 +425,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Compass size={18} />
                 </span>
-                <span>NER Cultural Quiz (20 Questions)</span>
+                <span>{labels.cultureGameTitle}</span>
               </button>
               <button
                 type="button"
@@ -401,7 +435,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Users size={18} />
                 </span>
-                <span>Apno Ko Pehchano (Family Memory)</span>
+                <span>{labels.familyGameTitle}</span>
               </button>
               <button
                 type="button"
@@ -411,7 +445,7 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Clock size={18} />
                 </span>
-                <span>My Daily Life Quiz (20 Questions)</span>
+                <span>{labels.routineGameTitle}</span>
               </button>
               <button
                 type="button"
@@ -421,17 +455,37 @@ export default function PatientPlayHub() {
                 <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
                   <Music size={18} />
                 </span>
-                <span>Folk Tone &amp; Memory Quiz (20 Questions)</span>
+                <span>{labels.patternGameTitle}</span>
               </button>
             </div>
           </div>
 
           <div className="card">
-            <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Bell size={22} color="var(--accent)" /> {labels.companionHeading}
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Bell size={22} color="var(--accent)" /> {labels.companionHeading}
+              </h2>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className={`interactive-pill ${reminderLang === 'person' ? 'active' : ''}`}
+                  style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                  onClick={() => setReminderLang('person')}
+                >
+                  {patient.primary_language || 'Person Voice'}
+                </button>
+                <button
+                  type="button"
+                  className={`interactive-pill ${reminderLang === 'english' ? 'active' : ''}`}
+                  style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                  onClick={() => setReminderLang('english')}
+                >
+                  English
+                </button>
+              </div>
+            </div>
             <p style={{ color: 'var(--muted)', marginTop: 0 }}>
-              Tap any reminder to hear it spoken gently (alarms also pop up automatically at AM/PM times):
+              Tap any reminder to hear it in {reminderLang === 'english' ? 'English' : `${patient.primary_language} / Recorded Voice`} (alarms also pop up automatically):
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {routineReminders.length === 0 ? (
@@ -443,10 +497,13 @@ export default function PatientPlayHub() {
                     type="button"
                     className="btn btn-outline"
                     style={{ justifyContent: 'space-between', textAlign: 'left' }}
-                    onClick={() => speakReminder(`Gentle reminder for ${r.time}. It is time for ${r.task}.`)}
+                    onClick={() => playRoutineAudio(r)}
                   >
                     <span>
                       <strong>{r.time}</strong> — {r.task}
+                      {r.audio_note && reminderLang === 'person' && (
+                        <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice</span>
+                      )}
                     </span>
                     <Volume2 size={18} color="var(--primary)" />
                   </button>

@@ -3,7 +3,6 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-do
 import {
   Brain,
   CloudOff,
-  Gamepad2,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -70,10 +69,6 @@ function TopBar() {
         </div>
 
         <nav className="nav-links">
-          <NavLink to="/" end className={({ isActive }) => `nav-btn ${isActive ? 'active' : ''}`}>
-            <Gamepad2 size={16} /> Patient Mode
-          </NavLink>
-
           {!patientLocked && (
             <>
               <NavLink to="/dashboard" className={({ isActive }) => `nav-btn ${isActive ? 'active' : ''}`}>
@@ -213,7 +208,7 @@ function HomeRouter() {
     );
   }
   if (patientLocked) return <PatientPlayHub />;
-  return setupCompleted ? <PatientPlayHub /> : <SetupWizard />;
+  return setupCompleted ? <CaregiverDashboard /> : <SetupWizard />;
 }
 
 export default function App() {

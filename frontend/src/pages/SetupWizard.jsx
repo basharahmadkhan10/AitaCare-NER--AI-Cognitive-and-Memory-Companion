@@ -68,7 +68,10 @@ export default function SetupWizard() {
   const [recordingAudio, setRecordingAudio] = useState(false);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
-  const [newRoutine, setNewRoutine] = useState({ hour: '07', minute: '00', period: 'AM', task: '' });
+  const [newRoutine, setNewRoutine] = useState({ hour: '07', minute: '00', period: 'AM', task: '', audio_note: '' });
+  const [recordingRoutineAudio, setRecordingRoutineAudio] = useState(false);
+  const routineRecorderRef = useRef(null);
+  const routineAudioChunksRef = useRef([]);
 
   const updateField = useCallback((e) => {
     const { name, value, type, checked } = e.target;
@@ -160,14 +163,49 @@ export default function SetupWizard() {
     }));
   }, []);
 
+  const startRoutineRecording = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      routineAudioChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) routineAudioChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(routineAudioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setNewRoutine((prev) => ({ ...prev, audio_note: reader.result }));
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+      routineRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingRoutineAudio(true);
+    } catch {
+      setError('Microphone permission is needed to record a reminder in your language.');
+    }
+  }, []);
+
+  const stopRoutineRecording = useCallback(() => {
+    if (routineRecorderRef.current && recordingRoutineAudio) {
+      routineRecorderRef.current.stop();
+      setRecordingRoutineAudio(false);
+    }
+  }, [recordingRoutineAudio]);
+
   const addRoutineStep = useCallback(() => {
     if (!newRoutine.task.trim()) return;
     const formattedTime = `${newRoutine.hour}:${newRoutine.minute} ${newRoutine.period}`;
     setForm((prev) => ({
       ...prev,
-      daily_routine: [...prev.daily_routine, { time: formattedTime, task: newRoutine.task.trim() }],
+      daily_routine: [
+        ...prev.daily_routine,
+        { time: formattedTime, task: newRoutine.task.trim(), audio_note: newRoutine.audio_note || '' },
+      ],
     }));
-    setNewRoutine((p) => ({ ...p, task: '' }));
+    setNewRoutine((p) => ({ ...p, task: '', audio_note: '' }));
   }, [newRoutine]);
 
   const removeRoutineStep = useCallback((idx) => {
@@ -443,10 +481,32 @@ export default function SetupWizard() {
                   value={newRoutine.task}
                   onChange={(e) => setNewRoutine((p) => ({ ...p, task: e.target.value }))}
                 />
+                {recordingRoutineAudio ? (
+                  <button type="button" className="btn btn-accent" onClick={stopRoutineRecording}>
+                    <Square size={17} /> Stop
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-outline" onClick={startRoutineRecording}>
+                    <Mic size={17} /> {newRoutine.audio_note ? 'Re-record Voice' : 'Record Voice (In Person Language)'}
+                  </button>
+                )}
                 <button type="button" className="btn btn-primary" onClick={addRoutineStep}>
                   <Plus size={18} /> Add
                 </button>
               </div>
+              {newRoutine.audio_note && (
+                <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <audio controls src={newRoutine.audio_note} style={{ flex: 1, height: 34 }} />
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ padding: '4px 10px', fontSize: '0.8rem' }}
+                    onClick={() => setNewRoutine((p) => ({ ...p, audio_note: '' }))}
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
               {form.daily_routine.map((r, idx) => (
                 <div
                   key={`${r.time}-${idx}`}
@@ -454,13 +514,16 @@ export default function SetupWizard() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    background: '#fff',
+                    background: 'var(--surface)',
                     padding: '8px 12px',
                     borderRadius: 8,
                     marginBottom: 6,
                   }}
                 >
-                  <span><strong>{r.time}</strong> — {r.task}</span>
+                  <span>
+                    <strong>{r.time}</strong> — {r.task}
+                    {r.audio_note && <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice Recorded</span>}
+                  </span>
                   <button type="button" className="nav-btn" onClick={() => removeRoutineStep(idx)}>
                     <Trash2 size={16} color="var(--danger)" />
                   </button>
