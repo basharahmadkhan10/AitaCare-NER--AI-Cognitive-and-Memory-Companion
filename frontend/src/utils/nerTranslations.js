@@ -119,77 +119,157 @@ export function getPatientLabels(language) {
   return TRANSLATIONS[language] || EN;
 }
 
-// Common daily routine task translations across NER languages
+// Comprehensive daily routine task dictionary for elder dementia care across NER languages
 const ROUTINE_TASK_TRANSLATIONS = {
-  Assamese: {
-    'Morning Medicine': 'পুৱাৰ ঔষধ',
-    'Medicine': 'ঔষধ',
-    'Drink Water': 'পানী খোৱা',
-    'Morning Tea': 'পুৱাৰ চাহ',
-    'Tea': 'চাহ',
-    'Breakfast': 'পুৱাৰ আহাৰ',
-    'Lunch': 'দুপৰীয়াৰ আহাৰ',
-    'Dinner': 'নিশাৰ আহাৰ',
-    'Evening Walk': 'গধূলিৰ খোজ কঢ়া',
-    'Walk': 'খোজ কঢ়া',
-    'Rest': 'জিৰণি',
-    'Sleep': 'টোপনি',
-  },
   Nepali: {
-    'Morning Medicine': 'बिहानको औषधि',
-    'Medicine': 'औषधि',
-    'Drink Water': 'पानी पिउनुहोस्',
-    'Morning Tea': 'बिहानको चिया',
-    'Tea': 'चिया',
+    'Bathing': 'नुहाउने समय',
+    'Bath': 'नुहाउने समय',
+    'Take Bath': 'नुहाउने समय',
+    'Walking': 'हिँड्ने समय',
+    'Evening Walk': 'साँझको हिँडाइ',
+    'Morning Walk': 'बिहानको हिँडाइ',
+    'Walk': 'हिँड्ने समय',
     'Breakfast': 'बिहानको खाना',
+    'Morning Breakfast': 'बिहानको खाना',
+    'Reading Books': 'किताब पढ्ने',
+    'Reading Book': 'किताब पढ्ने',
+    'Read Books': 'किताब पढ्ने',
+    'Read Book': 'किताब पढ्ने',
+    'Reading': 'पढ्ने समय',
     'Lunch': 'दिउँसोको खाना',
-    'Dinner': 'रातीको खाना',
-    'Evening Walk': 'साँझको पैदल यात्रा',
-    'Walk': 'हिँड्ने',
-    'Rest': 'आराम',
+    'Afternoon Lunch': 'दिउँसोको खाना',
+    'Snacks': 'खाजा खाने समय',
+    'Evening Snacks': 'साँझको खाजा',
+    'Play with childrens': 'नाति-नातिनासँग खेल्ने',
+    'Play with children': 'बच्चाहरूसँग खेल्ने',
+    'Play with kids': 'नाति-नातिनासँग खेल्ने',
+    'Play': 'खेल्ने समय',
     'Sleep': 'सुत्ने समय',
+    'Sleeping': 'सुत्ने समय',
+    'Night Sleep': 'राती सुत्ने समय',
+    'Morning Medicine': 'बिहानको औषधि',
+    'Evening Medicine': 'साँझको औषधि',
+    'Night Medicine': 'रातीको औषधि',
+    'Medicine': 'औषधि खाने समय',
+    'Drink Water': 'पानी पिउने समय',
+    'Morning Tea': 'बिहानको चिया',
+    'Evening Tea': 'साँझको चिया',
+    'Tea': 'चिया खाने समय',
+    'Dinner': 'रातीको खाना',
+    'Rest': 'आराम गर्ने समय',
+    'Exercise': 'कसरत गर्ने समय',
+    'Prayer': 'पूजा / प्रार्थना',
+    'Music': 'गीत / संगीत',
+  },
+  Assamese: {
+    'Bathing': 'গা ধোৱা সময়',
+    'Bath': 'গা ধোৱা',
+    'Take Bath': 'গা ধোৱা সময়',
+    'Walking': 'খোজ কঢ়া সময়',
+    'Evening Walk': 'গধূলিৰ খোজ কঢ়া',
+    'Morning Walk': 'পুৱাৰ খোজ কঢ়া',
+    'Walk': 'খোজ কঢ়া সময়',
+    'Breakfast': 'পুৱাৰ আহাৰ',
+    'Morning Breakfast': 'পুৱাৰ আহাৰ',
+    'Reading Books': 'কিতাপ পঢ়া সময়',
+    'Reading Book': 'কিতাপ পঢ়া',
+    'Read Books': 'কিতাপ পঢ়া',
+    'Reading': 'পঢ়াৰ সময়',
+    'Lunch': 'দুপৰীয়াৰ আহাৰ',
+    'Snacks': 'জলপান খোৱা সময়',
+    'Evening Snacks': 'গধূলিৰ জলপান',
+    'Play with childrens': 'ল’ৰা-ছোৱালীৰ লগত খেলা',
+    'Play with children': 'শিশুৰ লগত খেলা',
+    'Play': 'খেলা সময়',
+    'Sleep': 'টোপনি যোৱা সময়',
+    'Sleeping': 'টোপনি যোৱা সময়',
+    'Night Sleep': 'নিশাৰ টোপনি',
+    'Morning Medicine': 'পুৱাৰ ঔষধ',
+    'Evening Medicine': 'গধূলিৰ ঔষধ',
+    'Night Medicine': 'নিশাৰ ঔষধ',
+    'Medicine': 'ঔষধ খোৱা সময়',
+    'Drink Water': 'পানী খোৱা সময়',
+    'Morning Tea': 'পুৱাৰ চাহ',
+    'Evening Tea': 'গধূলিৰ চাহ',
+    'Tea': 'চাহ খোৱা সময়',
+    'Dinner': 'নিশাৰ আহাৰ',
+    'Rest': 'জিৰণি লোৱা সময়',
+    'Exercise': 'ব্যায়াম কৰা',
+    'Prayer': 'প্ৰাৰ্থনা',
   },
   Bodo: {
-    'Morning Medicine': 'फुंनि मुलु',
-    'Medicine': 'मुलु',
-    'Drink Water': 'दै लोंनाय',
-    'Morning Tea': 'फुंनि साहा',
-    'Tea': 'साहा',
+    'Bathing': 'दुगैनाय समा',
+    'Walking': 'थिंथिनाय समा',
+    'Walk': 'थिंथिनाय समा',
     'Breakfast': 'फुंनि ओंखाम',
+    'Reading Books': 'बिजाब फरायनाय',
     'Lunch': 'सान्जुफानि ओंखाम',
+    'Snacks': 'खाजा जानाय समा',
+    'Play with childrens': 'गथ’फोरजों गेलेनाय',
+    'Play': 'गेलेनाय समा',
+    'Sleep': 'उन्दुनाय समा',
+    'Morning Medicine': 'फुंनि मुलु',
+    'Medicine': 'मुलु लोनाय',
+    'Drink Water': 'दै लोंनाय समा',
+    'Morning Tea': 'फुंनि साहा',
+    'Tea': 'साहा लोंनाय',
     'Dinner': 'हरनि ओंखाम',
-    'Rest': 'जिरायनो',
+    'Rest': 'जिरायनो समा',
   },
   'Manipuri (Meiteilon)': {
+    'Bathing': 'ঈরুথোকপা মতম',
+    'Walking': 'খোঙনা চৎপা',
+    'Walk': 'খোঙনা চৎপা',
+    'Breakfast': 'অয়ুক্কী চাক',
+    'Reading Books': 'লাইরিক পাবা',
+    'Lunch': 'নুমিদাংগী চাক',
+    'Snacks': 'চিঞ্জাক চাবা',
+    'Play with childrens': 'অঙাংশিংগা শান্নবা',
+    'Play': 'শান্নবা মতম',
+    'Sleep': 'তুম্বা মতম',
     'Morning Medicine': 'অয়ুক্কী হিদাক',
-    'Medicine': 'হিদাক',
+    'Medicine': 'হিদাক চাবা',
     'Drink Water': 'ঈশিং থকপা',
     'Morning Tea': 'অয়ুক্কী চা',
-    'Tea': 'চা',
-    'Breakfast': 'অয়ুক্কী চাক',
-    'Lunch': 'নুমিদাংগী চাক',
+    'Tea': 'চা থকপা',
     'Dinner': 'অহিংগী চাক',
-    'Rest': 'পোথাবা',
+    'Rest': 'পোথাবা মতম',
   },
   Khasi: {
+    'Bathing': 'Suma',
+    'Walking': 'Iaiaid',
+    'Walk': 'Iaiaid',
+    'Breakfast': 'Bam step',
+    'Reading Books': 'Pule kot',
+    'Lunch': 'Bam sngi',
+    'Snacks': 'Bam ja tad',
+    'Play with childrens': 'Jingialehkai bad ki khunlung',
+    'Sleep': 'Thiah',
     'Morning Medicine': 'Dawai step',
     'Medicine': 'Dawai',
     'Drink Water': 'Dih um',
     'Morning Tea': 'Sha step',
     'Tea': 'Sha',
-    'Breakfast': 'Bam step',
-    'Lunch': 'Bam sngi',
     'Dinner': 'Bam miet',
+    'Rest': 'Shongthait',
   },
   Mizo: {
+    'Bathing': 'Inbual hun',
+    'Walking': 'Vakvelh hun',
+    'Walk': 'Vakvelh',
+    'Breakfast': 'Tukthuan',
+    'Reading Books': 'Lehkhabu chhiar',
+    'Lunch': 'Chhun chaw',
+    'Snacks': 'Chawhmeh ei hun',
+    'Play with childrens': 'Naupangte nen infiam',
+    'Sleep': 'Mut hun',
     'Morning Medicine': 'Zing damdawi',
     'Medicine': 'Damdawi',
     'Drink Water': 'Tui in',
     'Morning Tea': 'Zing thingpui',
     'Tea': 'Thingpui',
-    'Breakfast': 'Tukthuan',
-    'Lunch': 'Chhun chaw',
     'Dinner': 'Zan chaw',
+    'Rest': 'Chawlh hahdam',
   },
 };
 
@@ -197,15 +277,34 @@ export function translateRoutineTask(task, language) {
   if (!task || !language || language === 'English') return task;
   const dict = ROUTINE_TASK_TRANSLATIONS[language];
   if (!dict) return task;
-  // Exact match
-  if (dict[task]) return dict[task];
-  // Substring match (e.g. "Take Morning Medicine" -> "পুৱাৰ ঔষধ")
+
+  const trimmed = String(task).trim();
+
+  // 1. Exact case-insensitive match
   for (const [key, val] of Object.entries(dict)) {
-    if (task.toLowerCase().includes(key.toLowerCase())) {
-      return task.replace(new RegExp(key, 'gi'), val);
+    if (key.toLowerCase() === trimmed.toLowerCase()) {
+      return val;
     }
   }
-  return task;
+
+  // 2. Multi-word phrase match (sorted by length descending so longer phrases match first)
+  const sortedKeys = Object.keys(dict).sort((a, b) => b.length - a.length);
+  for (const key of sortedKeys) {
+    const regex = new RegExp('(\\b)' + key.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&') + '(\\b)', 'i');
+    if (regex.test(trimmed)) {
+      return dict[key];
+    }
+  }
+
+  // 3. Fallback: normalize 'ing' (e.g. 'Walking' -> 'Walk', 'Bathing' -> 'Bath')
+  const baseWord = trimmed.replace(/ing$/i, '');
+  for (const [key, val] of Object.entries(dict)) {
+    if (key.toLowerCase() === baseWord.toLowerCase()) {
+      return val;
+    }
+  }
+
+  return trimmed;
 }
 
 export function formatReminderSpeech(language, time, task) {
