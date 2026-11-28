@@ -63,7 +63,17 @@ function playInstrumentSound(soundId) {
   }
 }
 
+// Re-add OPTION_LABELS for UI visual badges
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
+const NATIVE_OPTION_PREFIXES = {
+  English: ['Option A', 'Option B', 'Option C', 'Option D'],
+  Assamese: ['বিকল্প ১', 'বিকল্প ২', 'বিকল্প ৩', 'বিকল্প ৪'],
+  Nepali: ['विकल्प १', 'विकल्प २', 'विकल्प ३', 'विकल्प ४'],
+  Bodo: ['थाखो १', 'थाखो २', 'थाखो ३', 'थाखो ४'],
+  'Manipuri (Meiteilon)': ['অপ্সন ১', 'অপ্সন ২', 'অপ্সন ৩', 'অপ্সন ৪'],
+  Khasi: ['Jingjied A', 'Jingjied B', 'Jingjied C', 'Jingjied D'],
+  Mizo: ['Thlan tur A', 'Thlan tur B', 'Thlan tur C', 'Thlan tur D'],
+};
 
 const DISTRACTOR_NAMES = [
   'Rohan',
@@ -126,10 +136,16 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       if (!qObj) return;
       const qText = uiLang === 'english' ? (qObj.question_en || qObj.question) : qObj.question;
       const opts = (uiLang === 'english' ? (qObj.options_en || qObj.options) : qObj.options) || [];
-      const optsText = opts
-        .slice(0, 4)
-        .map((o, i) => `${OPTION_LABELS[i]}: ${o}`)
-        .join('. ');
+      const prefixes = (uiLang !== 'english' && NATIVE_OPTION_PREFIXES[primaryLanguage])
+        ? NATIVE_OPTION_PREFIXES[primaryLanguage]
+        : NATIVE_OPTION_PREFIXES.English;
+
+      // Clean emojis and extra punctuation from options for crystal-clear TTS pronunciation
+      const cleanOpts = opts.slice(0, 4).map((o, i) => {
+        const textStr = String(o || '').replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[↑↓→🥁🔔🐦🎶🎋🎵⛈🌿🍵🗣️🏡⏰]/gu, '').trim();
+        return `${prefixes[i]}, ${textStr}`;
+      });
+      const optsText = cleanOpts.join('। ');
 
       let langCode = 'en-IN';
       if (uiLang !== 'english') {
@@ -138,10 +154,12 @@ export const KBCQuizGame = memo(function KBCQuizGame({
           Nepali: 'ne-NP',
           Bodo: 'hi-IN',
           'Manipuri (Meiteilon)': 'bn-IN',
+          Khasi: 'en-IN',
+          Mizo: 'en-IN',
         };
-        langCode = langMap[primaryLanguage] || 'en-IN';
+        langCode = langMap[primaryLanguage] || 'hi-IN';
       }
-      speakWithProfile(`${qText}. ${optsText}`, voiceProfile, langCode);
+      speakWithProfile(`${qText}। ${optsText}`, voiceProfile, langCode);
     },
     [primaryLanguage, uiLang, voiceProfile]
   );
