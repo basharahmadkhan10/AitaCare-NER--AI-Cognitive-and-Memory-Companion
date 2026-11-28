@@ -283,20 +283,48 @@ def submit_game_session(request):
 
     patients_col.update_one({'id': patient['id']}, {'$set': update_fields})
 
-    alert_doc = None
-    if alert_payload:
-        alert_doc = send_family_alert(
-            patient=patient,
-            alert_type=alert_payload['alert_type'],
-            title=alert_payload['title'],
-            summary=alert_payload['summary'],
-            recommendations=alert_payload['recommendations'],
-            metrics={
-                'accuracy_pct': session_doc['accuracy_pct'],
-                'difficulty_level': ai_decision['next_difficulty'],
-                'criticality_tier': ai_decision['updated_criticality_tier'],
-            },
-        )
+    # Dispatch Mailtrap email report on EVERY training session
+    report_title = (
+        alert_payload.get('title')
+        if alert_payload
+        else f"Completed {session_doc['game_type'].replace('_', ' ').title()} ({session_doc['accuracy_pct']:.0f}% Recall)"
+    )
+    report_type = (
+        alert_payload.get('alert_type')
+        if alert_payload
+        else ('extraordinary_performance' if session_doc['accuracy_pct'] >= 80 else 'training_session')
+    )
+    report_summary = (
+        alert_payload.get('summary')
+        if alert_payload
+        else f"{patient.get('name')} completed a session with {session_doc['accuracy_pct']:.0f}% recall accuracy and {session_doc['avg_reaction_ms']/1000:.1f}s average reaction time."
+    )
+    report_recommendations = (
+        alert_payload.get('recommendations')
+        if alert_payload
+        else [
+            ai_decision.get('retest_decision', {}).get('reason', 'Continue supportive daily routine.'),
+            f"Next session calibrated to Difficulty Level {ai_decision['next_difficulty']}/5.",
+            'Maintain gentle hydration and comforting daily activities.',
+        ]
+    )
+
+    alert_doc = send_family_alert(
+        patient=patient,
+        alert_type=report_type,
+        title=report_title,
+        summary=report_summary,
+        recommendations=report_recommendations,
+        metrics={
+            'game_type': session_doc['game_type'],
+            'accuracy_pct': session_doc['accuracy_pct'],
+            'avg_reaction_sec': round(session_doc['avg_reaction_ms'] / 1000, 1),
+            'difficulty_level': ai_decision['next_difficulty'],
+            'previous_difficulty': patient.get('current_difficulty', 2),
+            'criticality_tier': ai_decision['updated_criticality_tier'],
+        },
+        caregiver_email=request.auth_user.get('email', ''),
+    )
 
     return Response(
         {

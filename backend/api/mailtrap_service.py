@@ -22,50 +22,107 @@ def send_family_alert(
     summary: str,
     recommendations: List[str],
     metrics: Dict[str, Any],
+    caregiver_email: str = '',
 ) -> Dict[str, Any]:
     """
-    Sends an email alert via Mailtrap SMTP to all connected family emails
-    and records the alert in the `alerts` MongoDB collection.
+    Sends an email report via Mailtrap SMTP on EVERY training session
+    with in-depth cognitive metrics, adaptive progress, and caregiver guidance.
+    Recipients: all connected family emails + the active caregiver email.
     """
-    family_emails = [
-        e.strip()
-        for e in patient.get('connected_family_emails', [])
-        if e and '@' in e
-    ]
+    raw_emails = list(patient.get('connected_family_emails', []))
+    if caregiver_email:
+        raw_emails.append(caregiver_email)
 
-    subject_prefix = '[POSITIVE MILESTONE]' if alert_type == 'extraordinary_performance' else '[CRITICAL AI ALERT]'
+    family_emails = list({
+        e.strip()
+        for e in raw_emails
+        if e and '@' in e
+    })
+
+    if alert_type == 'extraordinary_performance':
+        subject_prefix = '🌟 [COGNITIVE MILESTONE]'
+        badge_color = '#059669'
+    elif alert_type == 'critical_decline':
+        subject_prefix = '⚠️ [ATTENTION NEEDED]'
+        badge_color = '#dc2626'
+    else:
+        subject_prefix = '📊 [SESSION REPORT]'
+        badge_color = '#0284c7'
+
     subject = f"{subject_prefix} {patient.get('name', 'Patient')} — {title}"
+
+    game_label = str(metrics.get('game_type', 'Cognitive Session')).replace('_', ' ').title()
+    accuracy_val = metrics.get('accuracy_pct', 0)
+    diff_val = metrics.get('difficulty_level', patient.get('current_difficulty', 2))
+    prev_diff = metrics.get('previous_difficulty')
+    reaction_val = metrics.get('avg_reaction_sec', 'N/A')
+    tier_val = metrics.get('criticality_tier', patient.get('criticality_tier', 'Mild'))
+
+    diff_change_str = f"Level {diff_val}/5"
+    if prev_diff is not None and prev_diff != diff_val:
+        diff_change_str = f"Level {prev_diff} → Level {diff_val}/5 ({'Harder ↑' if diff_val > prev_diff else 'Easier ↓'})"
 
     rec_lines = '\n'.join(f'- {r}' for r in recommendations)
     text_body = (
-        f"NER MemoryCare AI Alert\n"
-        f"Patient: {patient.get('name')} ({patient.get('state', 'NER')})\n"
-        f"Alert Type: {alert_type}\n\n"
-        f"{summary}\n\n"
-        f"Key Metrics: {metrics}\n\n"
-        f"AI Recommendations:\n{rec_lines}\n"
+        f"AitaCare NER Cognitive Training Report\n"
+        f"Patient: {patient.get('name')} | State: {patient.get('state', 'NER, India')}\n"
+        f"Session Type: {game_label}\n"
+        f"Status: {title}\n\n"
+        f"Summary: {summary}\n\n"
+        f"Performance Details:\n"
+        f"- Recall Accuracy: {accuracy_val}%\n"
+        f"- Avg Reaction Time: {reaction_val}s per question\n"
+        f"- Adaptive Difficulty: {diff_change_str}\n"
+        f"- Clinical Tier: {tier_val}\n\n"
+        f"Care Recommendations:\n{rec_lines}\n"
     )
 
-    badge_color = '#059669' if alert_type == 'extraordinary_performance' else '#dc2626'
-    rec_html = ''.join(f'<li>{r}</li>' for r in recommendations)
+    rec_html = ''.join(f'<li style="margin-bottom: 6px;">{r}</li>' for r in recommendations)
     html_body = f"""
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
-      <div style="background: {badge_color}; color: white; padding: 16px 20px;">
-        <h2 style="margin: 0; font-size: 18px;">{subject_prefix} {title}</h2>
-        <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">
-          NER MemoryCare AI Companion • Patient: {patient.get('name')} ({patient.get('state', 'North East India')})
+    <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; background: #ffffff;">
+      <div style="background: {badge_color}; color: white; padding: 20px 24px;">
+        <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.9;">AitaCare NER • AI Cognitive Companion</div>
+        <h2 style="margin: 6px 0 2px; font-size: 20px;">{subject_prefix} {title}</h2>
+        <p style="margin: 0; font-size: 13px; opacity: 0.92;">
+          Patient: <strong>{patient.get('name')}</strong> ({patient.get('state', 'North East India')}) • Language: {patient.get('primary_language', 'Assamese')}
         </p>
       </div>
-      <div style="padding: 20px; color: #1f2937; line-height: 1.6;">
-        <p>{summary}</p>
-        <div style="background: #f9fafb; border-radius: 8px; padding: 12px 16px; margin: 14px 0;">
-          <strong>Session & AI Metrics:</strong><br/>
-          Accuracy: <strong>{metrics.get('accuracy_pct', 'N/A')}%</strong> |
-          Difficulty Level: <strong>{metrics.get('difficulty_level', 'N/A')}/5</strong> |
-          Criticality Tier: <strong>{metrics.get('criticality_tier', 'N/A')}</strong>
+
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="font-size: 15px; margin-top: 0;">{summary}</p>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin: 18px 0;">
+          <h4 style="margin: 0 0 10px; color: #334155; font-size: 14px; text-transform: uppercase;">Session Performance Breakdown:</h4>
+          <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+            <tr>
+              <td style="padding: 4px 0; color: #64748b;">Game Activity:</td>
+              <td style="padding: 4px 0; font-weight: 700; text-align: right;">{game_label}</td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 0; color: #64748b;">Recall Accuracy:</td>
+              <td style="padding: 4px 0; font-weight: 700; text-align: right; color: {badge_color};">{accuracy_val}%</td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 0; color: #64748b;">Response Speed:</td>
+              <td style="padding: 4px 0; font-weight: 700; text-align: right;">{reaction_val}s / question</td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 0; color: #64748b;">Adaptive Level:</td>
+              <td style="padding: 4px 0; font-weight: 700; text-align: right;">{diff_change_str}</td>
+            </tr>
+            <tr>
+              <td style="padding: 4px 0; color: #64748b;">Longitudinal Tier:</td>
+              <td style="padding: 4px 0; font-weight: 700; text-align: right;">{tier_val}</td>
+            </tr>
+          </table>
         </div>
-        <h4 style="margin-bottom: 6px;">AI Recommendations:</h4>
-        <ul>{rec_html}</ul>
+
+        <h4 style="margin: 18px 0 8px; color: #0f172a;">AI Guidance & Next Steps:</h4>
+        <ul style="padding-left: 20px; margin: 0; color: #334155;">{rec_html}</ul>
+
+        <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #f1f5f9; font-size: 12px; color: #94a3b8; text-align: center;">
+          Sent automatically by AitaCare NER AI Deciding Brain to registered caregivers & family.
+        </div>
       </div>
     </div>
     """
