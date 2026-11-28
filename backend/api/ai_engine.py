@@ -1,13 +1,13 @@
 """
-AI Deciding Brain powered by Google Gemini API with strict Anti-Hallucination
-Guardrails:
-1. Low-temperature (0.15) grounded prompting (strictly input-bound, no medical diagnoses).
-2. Deterministic post-response schema & range validation.
-3. Clinical safety invariants (prevents erratic difficulty jumps, false Mailtrap alerts,
-   and unsafe retesting during fatigue).
+AI Deciding Brain powered by Google Gemini API with:
+1. Day-Wise Longitudinal Progression Engine (multi-day trend + hysteresis, no rigid single-session tier flips)
+2. True Multi-Level Difficulty Adaptation (Level 1-5 changes question complexity, distractors, and audio patterns)
+3. Dual-Language Question Storage (Native language + English switchable anytime)
+4. Strict Anti-Hallucination Guardrails (low temperature, schema clamping, fatigue override, alert verification)
 """
 import json
 import urllib.request
+from collections import defaultdict
 from statistics import mean
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -30,7 +30,6 @@ def _call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
     if not api_key:
         return None
 
-    # Free-tier resilient model cascade (falls back to deterministic engine if quota/network fails)
     models_to_try = [primary_model]
     if primary_model != 'gemini-2.0-flash-lite':
         models_to_try.append('gemini-2.0-flash-lite')
@@ -64,6 +63,100 @@ def _call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def compute_day_wise_progression(
+    sessions: List[Dict[str, Any]],
+    current_tier: str,
+) -> Dict[str, Any]:
+    """
+    Day-Wise Longitudinal Progression Engine (Hysteresis — no hard-and-fast single-session flips):
+    - Groups sessions by calendar date (YYYY-MM-DD)
+    - Computes multi-day trend slope (recent 3 active days vs earlier days)
+    - Requires sustained 3-day evidence to upgrade (Critical -> Moderate -> Mild)
+      or downgrade (Mild -> Moderate -> Critical).
+    """
+    by_day: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for s in sessions:
+        day_key = str(s.get('created_at', ''))[:10] or 'unknown'
+        by_day[day_key].append(s)
+
+    sorted_days = sorted(d for d in by_day.keys() if d != 'unknown')
+    daily_series = []
+    for d in sorted_days[-14:]:
+        day_sessions = by_day[d]
+        avg_acc = round(mean(float(x.get('accuracy_pct', 0)) for x in day_sessions), 1)
+        avg_rt = round(mean(float(x.get('avg_reaction_ms', 4500)) for x in day_sessions))
+        daily_series.append({
+            'date': d,
+            'avg_accuracy_pct': avg_acc,
+            'avg_reaction_ms': avg_rt,
+            'sessions_count': len(day_sessions),
+        })
+
+    if not daily_series:
+        return {
+            'daily_series': [],
+            'active_days': 0,
+            'recent_3_day_avg': 0,
+            'trend_label': 'Baseline',
+            'trend_delta': 0.0,
+            'recommended_tier': current_tier,
+            'tier_reason': 'Not enough multi-day data yet; keeping baseline tier.',
+        }
+
+    recent_days = daily_series[-3:]
+    earlier_days = daily_series[:-3]
+    recent_avg = round(mean(d['avg_accuracy_pct'] for d in recent_days), 1)
+    earlier_avg = round(mean(d['avg_accuracy_pct'] for d in earlier_days), 1) if earlier_days else recent_avg
+    trend_delta = round(recent_avg - earlier_avg, 1)
+
+    if len(daily_series) >= 2:
+        if trend_delta >= 6:
+            trend_label = 'Improving'
+        elif trend_delta <= -8:
+            trend_label = 'Declining'
+        else:
+            trend_label = 'Stable'
+    else:
+        trend_label = 'Day 1 Baseline'
+
+    recommended_tier = current_tier
+    tier_reason = 'Condition remains steady based on day-wise consistency.'
+
+    # Hysteresis: require >= 3 active days before changing clinical tier
+    if len(recent_days) >= 3:
+        all_high_75 = all(d['avg_accuracy_pct'] >= 75 for d in recent_days)
+        all_good_60 = all(d['avg_accuracy_pct'] >= 60 for d in recent_days)
+        all_low_45 = all(d['avg_accuracy_pct'] < 45 for d in recent_days)
+
+        if current_tier == 'Critical' and all_good_60:
+            recommended_tier = 'Moderate'
+            tier_reason = '3 consecutive active days >= 60% recall; condition improved from Critical to Moderate.'
+        elif current_tier == 'Moderate' and all_high_75:
+            recommended_tier = 'Mild'
+            tier_reason = '3 consecutive active days >= 75% recall; condition improved from Moderate to Mild.'
+        elif current_tier == 'Mild' and all_low_45:
+            recommended_tier = 'Moderate'
+            tier_reason = '3 consecutive active days below 45% recall; gently adjusted to Moderate for extra support.'
+        elif current_tier == 'Moderate' and all(d['avg_accuracy_pct'] < 35 for d in recent_days):
+            recommended_tier = 'Critical'
+            tier_reason = '3 consecutive active days below 35% recall; shifted to Critical for close family care.'
+    else:
+        tier_reason = (
+            f'Day-wise tracking active ({len(recent_days)}/3 days needed before changing tier from {current_tier}). '
+            'Single sessions never cause sudden tier flips.'
+        )
+
+    return {
+        'daily_series': daily_series,
+        'active_days': len(daily_series),
+        'recent_3_day_avg': recent_avg,
+        'trend_label': trend_label,
+        'trend_delta': trend_delta,
+        'recommended_tier': recommended_tier,
+        'tier_reason': tier_reason,
+    }
+
+
 def _native_text(native_map: Dict[str, str], lang: str, english_text: str) -> str:
     if not lang or lang == 'English':
         return english_text
@@ -74,51 +167,23 @@ def _normalize_kbc_questions(
     raw_list: Any,
     fallback_prefix: str,
     setup_data: Dict[str, Any],
+    difficulty: int = 2,
     target_count: int = 8,
 ) -> List[Dict[str, Any]]:
     """
-    Ensures every KBC quiz has exactly `target_count` (20) questions
-    and every question has strictly 4 options (A, B, C, D).
+    Normalizes quiz items to exactly `target_count` (8) questions,
+    each having strictly 4 options and BOTH native + English fields
+    so the UI can switch between Native and English anytime.
     """
-    valid: List[Dict[str, Any]] = []
-    for idx, q in enumerate(raw_list or []):
-        if not isinstance(q, dict):
-            continue
-        question_text = str(q.get('question') or '').strip()
-        opts = [str(o).strip() for o in (q.get('options') or []) if str(o).strip()]
-        if not question_text or len(opts) < 4:
-            continue
-        opts = opts[:4]
-        try:
-            c_idx = int(q.get('correct_index', 0))
-        except (TypeError, ValueError):
-            c_idx = 0
-        if c_idx < 0 or c_idx > 3:
-            c_idx = 0
-        valid.append({
-            'id': str(q.get('id') or f'{fallback_prefix}_{idx}')[:40],
-            'question': question_text[:220],
-            'options': opts,
-            'correct_index': c_idx,
-            'hint': str(q.get('hint') or 'Think calmly about your daily life and home.')[:160],
-            'emoji': str(q.get('emoji') or '🌿')[:8],
-            'tone_seq': q.get('tone_seq') if isinstance(q.get('tone_seq'), list) else None,
-        })
-
-    # If Gemini returned fewer than 20, synthesize grounded variations from patient's own context
-    state = setup_data.get('state', 'Assam')
-    lang = setup_data.get('primary_language', 'Assamese')
-    foods = [f.strip() for f in str(setup_data.get('favorite_foods', 'Lal Cha, Rice')).split(',') if f.strip()] or ['Lal Cha']
-    music = setup_data.get('favorite_music', 'Regional Folk Song')
-    occupation = setup_data.get('past_occupation', 'Homemaker')
-    routine = setup_data.get('daily_routine') or []
-
     lang = setup_data.get('primary_language', 'Assamese')
     state = setup_data.get('state', 'Assam')
 
     if fallback_prefix == 'pattern':
-        # Every question in Folk Tone & Memory KBC is directly linked to a distinct audio pattern:
-        # 0 = Deep Drum, 1 = Bamboo Flute, 2 = High Bell, 3 = Bird Chirp
+        # Sound complexity scales with difficulty (Level 1-2: 1-2 beats, Level 3+: 3-4 beats)
+        seq_up = [0, 1, 2] if difficulty <= 2 else [0, 1, 2, 3]
+        seq_down = [2, 1, 0] if difficulty <= 2 else [3, 2, 1, 0]
+        drum_beats = 2 if difficulty <= 2 else 3
+
         sound_bank = [
             {
                 'question': _native_text(
@@ -126,14 +191,17 @@ def _normalize_kbc_questions(
                     lang,
                     'Tap "Listen to Chime" above. Which sound did you hear?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. Which sound did you hear?',
                 'options': [
-                    _native_text({'Assamese': 'ঢোলৰ গম্ভীৰ শব্দ', 'Nepali': 'मादल/ढोलको गहिरो आवाज'}, lang, 'Deep Dhol Drum'),
+                    _native_text({'Assamese': 'ঢোলৰ গম্ভীৰ শব্দ', 'Nepali': 'ढोलको गहिरो आवाज'}, lang, 'Deep Dhol Drum'),
                     _native_text({'Assamese': 'মন্দিৰৰ ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
                     _native_text({'Assamese': 'চৰাইৰ মাত', 'Nepali': 'चराको आवाज'}, lang, 'Bird Chirp'),
                     _native_text({'Assamese': 'একো শব্দ নাই', 'Nepali': 'कुनै आवाज छैन'}, lang, 'No Sound'),
                 ],
+                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bird Chirp', 'No Sound'],
                 'correct_index': 0,
                 'hint': _native_text({'Assamese': 'ঢোলৰ গধুৰ শব্দলৈ মন দিয়ক।', 'Nepali': 'गहिरो ढोलको आवाज सुन्नुहोस्।'}, lang, 'Listen for the low, warm drum thump.'),
+                'hint_en': 'Listen for the low, warm drum thump.',
                 'emoji': '🥁',
                 'tone_seq': [0, 0],
             },
@@ -143,14 +211,17 @@ def _normalize_kbc_questions(
                     lang,
                     'Tap "Listen to Chime" above. Which sound did you hear?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. Which sound did you hear?',
                 'options': [
                     _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
                     _native_text({'Assamese': 'মন্দিৰৰ মিঠা ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
                     _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
                     _native_text({'Assamese': 'মেঘৰ গাজনি', 'Nepali': 'मेघ गर्जन'}, lang, 'Rain Thunder'),
                 ],
+                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bamboo Flute', 'Rain Thunder'],
                 'correct_index': 1,
                 'hint': _native_text({'Assamese': 'উচ্চ সুৰৰ ঘণ্টাৰ শব্দ শুনক।', 'Nepali': 'तिखो घण्टीको आवाज सुन्नुहोस्।'}, lang, 'A bright, ringing high bell tone.'),
+                'hint_en': 'A bright, ringing high bell tone.',
                 'emoji': '🔔',
                 'tone_seq': [2, 2],
             },
@@ -160,33 +231,39 @@ def _normalize_kbc_questions(
                     lang,
                     'Tap "Listen to Chime" above. Which nature sound played?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. Which nature sound played?',
                 'options': [
                     _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
                     _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
                     _native_text({'Assamese': 'পুৱাৰ চৰাইৰ মাত', 'Nepali': 'बिहानको चराको आवाज'}, lang, 'Morning Bird Chirp'),
                     _native_text({'Assamese': 'ঘণ্টাৰ শব্দ', 'Nepali': 'घण्टीको आवाज'}, lang, 'Temple Bell'),
                 ],
+                'options_en': ['Deep Dhol Drum', 'Bamboo Flute', 'Morning Bird Chirp', 'Temple Bell'],
                 'correct_index': 2,
                 'hint': _native_text({'Assamese': 'চৰাইৰ মিঠা মাতলৈ মন দিয়ক।', 'Nepali': 'चराको मधुर आवाज सुन्नुहोस्।'}, lang, 'Listen for the quick cheerful double chirp.'),
+                'hint_en': 'Listen for the quick cheerful double chirp.',
                 'emoji': '🐦',
                 'tone_seq': [3],
             },
             {
                 'question': _native_text(
-                    {'Assamese': 'সুৰবোৰ ওপৰলৈ (তলৰ পৰা ওপৰলৈ) গ’ল নে তললৈ গ’ল?', 'Nepali': 'धुन माथि गयो कि तल झर्यो?'},
+                    {'Assamese': 'সুৰবোৰ তলৰ পৰা ওপৰলৈ গ’ল নে তললৈ গ’ল?', 'Nepali': 'धुन माथि गयो कि तल झर्यो?'},
                     lang,
                     'Tap "Listen to Chime" above. Did the notes go UP (Low to High) or DOWN?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. Did the notes go UP (Low to High) or DOWN?',
                 'options': [
                     _native_text({'Assamese': 'ওপৰলৈ গ’ল', 'Nepali': 'माथि गयो'}, lang, 'Went UP (Low to High)'),
                     _native_text({'Assamese': 'তললৈ নামিল', 'Nepali': 'तल झर्यो'}, lang, 'Went DOWN (High to Low)'),
                     _native_text({'Assamese': 'একেটা সুৰ', 'Nepali': 'एउटै धुन'}, lang, 'Stayed Flat'),
                     _native_text({'Assamese': 'মাত্ৰ ১ টা শব্দ', 'Nepali': '१ मात्र आवाज'}, lang, 'Only 1 Beat'),
                 ],
+                'options_en': ['Went UP (Low to High)', 'Went DOWN (High to Low)', 'Stayed Flat', 'Only 1 Beat'],
                 'correct_index': 0,
                 'hint': _native_text({'Assamese': 'ঢোলৰ পৰা ঘণ্টালৈ সুৰ ওপৰলৈ গৈছে।', 'Nepali': 'ढोलबाट घण्टीतिर धुन माथि गएको छ।'}, lang, 'Starts with Deep Drum and rises to High Bell.'),
+                'hint_en': 'Starts with Deep Drum and rises to High Bell.',
                 'emoji': '🎶',
-                'tone_seq': [0, 1, 2],
+                'tone_seq': seq_up,
             },
             {
                 'question': _native_text(
@@ -194,16 +271,19 @@ def _normalize_kbc_questions(
                     lang,
                     'Tap "Listen to Chime" above. Did the notes go DOWN (High to Low)?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. Did the notes go DOWN (High to Low)?',
                 'options': [
                     _native_text({'Assamese': 'ওপৰলৈ গ’ল', 'Nepali': 'माथि गयो'}, lang, 'Went UP (Low to High)'),
                     _native_text({'Assamese': 'হয়, ওপৰৰ পৰা তললৈ নামিল', 'Nepali': 'हो, माथिबाट तल झर्यो'}, lang, 'Went DOWN (High to Low)'),
                     _native_text({'Assamese': 'একেটা সুৰ দুবাৰ', 'Nepali': 'एउटै धुन दुई पटक'}, lang, 'Same Note Twice'),
                     _native_text({'Assamese': 'শব্দ নাই', 'Nepali': 'आवाज छैन'}, lang, 'Silent'),
                 ],
+                'options_en': ['Went UP (Low to High)', 'Went DOWN (High to Low)', 'Same Note Twice', 'Silent'],
                 'correct_index': 1,
                 'hint': _native_text({'Assamese': 'ঘণ্টাৰ পৰা ঢোললৈ তললৈ নামিছে।', 'Nepali': 'घण्टीबाट ढोलतिर तल झरेको छ।'}, lang, 'Starts high with the Bell and steps down to the Drum.'),
+                'hint_en': 'Starts high with the Bell and steps down to the Drum.',
                 'emoji': '🎋',
-                'tone_seq': [2, 1, 0],
+                'tone_seq': seq_down,
             },
             {
                 'question': _native_text(
@@ -211,34 +291,98 @@ def _normalize_kbc_questions(
                     lang,
                     'Tap "Listen to Chime" above. How many beats did the Drum play?',
                 ),
+                'question_en': 'Tap "Listen to Chime" above. How many beats did the Drum play?',
                 'options': [
                     _native_text({'Assamese': '২ বাৰ', 'Nepali': '२ पटक'}, lang, '2 Beats'),
                     _native_text({'Assamese': '৩ বাৰ', 'Nepali': '३ पटक'}, lang, '3 Beats'),
                     _native_text({'Assamese': '৪ বাৰ', 'Nepali': '४ पटक'}, lang, '4 Beats'),
                     _native_text({'Assamese': '৫ বাৰ', 'Nepali': '५ पटक'}, lang, '5 Beats'),
                 ],
-                'correct_index': 1,
+                'options_en': ['2 Beats', '3 Beats', '4 Beats', '5 Beats'],
+                'correct_index': 0 if drum_beats == 2 else 1,
                 'hint': _native_text({'Assamese': 'প্ৰতিটো ঢোলৰ শব্দ মন দি গণক।', 'Nepali': 'प्रत्येक ढोलको आवाज ध्यान दिएर गन्नुहोस्।'}, lang, 'Count each deep drum beat carefully.'),
+                'hint_en': 'Count each deep drum beat carefully.',
                 'emoji': '🥁',
-                'tone_seq': [0, 0, 0],
+                'tone_seq': [0] * drum_beats,
+            },
+            {
+                'question': _native_text(
+                    {'Assamese': 'প্রথমে কোনটো শব্দ বাজিল?', 'Nepali': 'पहिले कुन आवाज बज्यो?'},
+                    lang,
+                    'Tap "Listen to Chime" above. Which sound played FIRST?',
+                ),
+                'question_en': 'Tap "Listen to Chime" above. Which sound played FIRST?',
+                'options': [
+                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
+                    _native_text({'Assamese': 'মন্দিৰৰ ঘণ্টা', 'Nepali': 'मन्दिरको घण्टी'}, lang, 'High Temple Bell'),
+                    _native_text({'Assamese': 'চৰাইৰ মাত', 'Nepali': 'चराको आवाज'}, lang, 'Bird Chirp'),
+                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
+                ],
+                'options_en': ['Deep Dhol Drum', 'High Temple Bell', 'Bird Chirp', 'Bamboo Flute'],
+                'correct_index': 0,
+                'hint': _native_text({'Assamese': 'প্ৰথম শব্দটো গম্ভীৰ ঢোলৰ।', 'Nepali': 'पहिलो आवाज गहिरो ढोलको हो।'}, lang, 'Starts with a low drum, then a bright bell.'),
+                'hint_en': 'Starts with a low drum, then a bright bell.',
+                'emoji': '🎵',
+                'tone_seq': [0, 2] if difficulty <= 2 else [0, 1, 2],
+            },
+            {
+                'question': _native_text(
+                    {'Assamese': 'শেষত কোনটো শব্দ বাজিল?', 'Nepali': 'अन्तिममा कुन आवाज बज्यो?'},
+                    lang,
+                    'Tap "Listen to Chime" above. Which sound played LAST?',
+                ),
+                'question_en': 'Tap "Listen to Chime" above. Which sound played LAST?',
+                'options': [
+                    _native_text({'Assamese': 'ঢোলৰ শব্দ', 'Nepali': 'ढोलको आवाज'}, lang, 'Deep Dhol Drum'),
+                    _native_text({'Assamese': 'বাঁহীৰ সুৰ', 'Nepali': 'बाँसुरीको धुन'}, lang, 'Bamboo Flute'),
+                    _native_text({'Assamese': 'পুৱাৰ চৰাইৰ মাত', 'Nepali': 'बिहानको चराको आवाज'}, lang, 'Morning Bird Chirp'),
+                    _native_text({'Assamese': 'একো নাই', 'Nepali': 'कुनै छैन'}, lang, 'None'),
+                ],
+                'options_en': ['Deep Dhol Drum', 'Bamboo Flute', 'Morning Bird Chirp', 'None'],
+                'correct_index': 2,
+                'hint': _native_text({'Assamese': 'শেষত চৰাইৰ মিঠা মাত শুনা গ’ল।', 'Nepali': 'अन्तिममा चराको आवाज सुन्नुहुनेछ।'}, lang, 'Ends with the cheerful bird chirp.'),
+                'hint_en': 'Ends with the cheerful bird chirp.',
+                'emoji': '🐦',
+                'tone_seq': [1, 3] if difficulty <= 2 else [0, 1, 3],
             },
         ]
-        # Build 20 sound-linked questions (preserving any Gemini questions that actually have valid tone_seq)
-        sound_valid = [q for q in valid if q.get('tone_seq')]
-        idx = 0
-        while len(sound_valid) < target_count:
-            tpl = sound_bank[idx % len(sound_bank)]
-            sound_valid.append({
-                'id': f'pattern_sound_{len(sound_valid)}',
-                'question': tpl['question'],
-                'options': list(tpl['options']),
-                'correct_index': tpl['correct_index'],
-                'hint': tpl['hint'],
-                'emoji': tpl['emoji'],
-                'tone_seq': list(tpl['tone_seq']),
-            })
-            idx += 1
-        return sound_valid[:target_count]
+        return sound_bank[:target_count]
+
+    valid: List[Dict[str, Any]] = []
+    for idx, q in enumerate(raw_list or []):
+        if not isinstance(q, dict):
+            continue
+        question_text = str(q.get('question') or '').strip()
+        opts = [str(o).strip() for o in (q.get('options') or []) if str(o).strip()]
+        if not question_text or len(opts) < 4:
+            continue
+        opts = opts[:4]
+        opts_en = [str(o).strip() for o in (q.get('options_en') or []) if str(o).strip()]
+        if len(opts_en) < 4:
+            opts_en = opts
+        try:
+            c_idx = int(q.get('correct_index', 0))
+        except (TypeError, ValueError):
+            c_idx = 0
+        if c_idx < 0 or c_idx > 3:
+            c_idx = 0
+        valid.append({
+            'id': str(q.get('id') or f'{fallback_prefix}_{idx}')[:40],
+            'question': question_text[:220],
+            'question_en': str(q.get('question_en') or question_text)[:220],
+            'options': opts,
+            'options_en': opts_en[:4],
+            'correct_index': c_idx,
+            'hint': str(q.get('hint') or 'Think calmly about your daily life and home.')[:160],
+            'hint_en': str(q.get('hint_en') or q.get('hint') or 'Think calmly about your daily life and home.')[:160],
+            'emoji': str(q.get('emoji') or '🌿')[:8],
+            'tone_seq': q.get('tone_seq') if isinstance(q.get('tone_seq'), list) else None,
+        })
+
+    foods = [f.strip() for f in str(setup_data.get('favorite_foods', 'Lal Cha, Rice')).split(',') if f.strip()] or ['Lal Cha']
+    music = setup_data.get('favorite_music', 'Regional Folk Song')
+    occupation = setup_data.get('past_occupation', 'Homemaker')
+    routine = setup_data.get('daily_routine') or []
 
     seed_templates = [
         {
@@ -249,21 +393,21 @@ def _normalize_kbc_questions(
             'emoji': '🍵',
         },
         {
-            'question': f'Which language is spoken most comfortably at home?',
+            'question': 'Which language is spoken most comfortably at home?',
             'options': ['Spanish', lang, 'French', 'German'],
             'correct_index': 1,
             'hint': f'Your mother tongue in {state}.',
             'emoji': '🗣️',
         },
         {
-            'question': f'Which music brings comfort and happy memories?',
+            'question': 'Which music brings comfort and happy memories?',
             'options': ['Heavy Metal', 'Techno Beat', music, 'Opera'],
             'correct_index': 2,
             'hint': 'Warm traditional melody from home.',
             'emoji': '🎵',
         },
         {
-            'question': f'Which role was an important part of life and daily pride?',
+            'question': 'Which role was an important part of life and daily pride?',
             'options': ['Astronaut', 'Deep Sea Diver', 'Race Car Driver', occupation],
             'correct_index': 3,
             'hint': f'Connected to life in {state}.',
@@ -286,11 +430,14 @@ def _normalize_kbc_questions(
         valid.append({
             'id': f'{fallback_prefix}_gen_{len(valid)}',
             'question': tpl['question'],
+            'question_en': tpl['question'],
             'options': list(tpl['options']),
+            'options_en': list(tpl['options']),
             'correct_index': tpl['correct_index'],
             'hint': tpl['hint'],
+            'hint_en': tpl['hint'],
             'emoji': tpl['emoji'],
-            'tone_seq': tpl.get('tone_seq'),
+            'tone_seq': None,
         })
         i += 1
 
@@ -357,9 +504,46 @@ def _sanitize_setup_ai(ai_res: Dict[str, Any], setup_data: Dict[str, Any]) -> Di
         'recommended_focus_domains': domains,
         'root_cause_care_plan': plan,
         'custom_culture_cards': valid_cards[:8],
-        'culture_quiz': _normalize_kbc_questions(ai_res.get('culture_quiz'), 'culture', setup_data, 8),
-        'routine_quiz': _normalize_kbc_questions(ai_res.get('routine_quiz'), 'routine', setup_data, 8),
-        'pattern_quiz': _normalize_kbc_questions(ai_res.get('pattern_quiz'), 'pattern', setup_data, 8),
+        'culture_quiz': _normalize_kbc_questions(ai_res.get('culture_quiz'), 'culture', setup_data, diff, 8),
+        'routine_quiz': _normalize_kbc_questions(ai_res.get('routine_quiz'), 'routine', setup_data, diff, 8),
+        'pattern_quiz': _normalize_kbc_questions(ai_res.get('pattern_quiz'), 'pattern', setup_data, diff, 8),
+    }
+
+
+def generate_quizzes_for_difficulty(patient: Dict[str, Any], target_difficulty: int) -> Optional[Dict[str, Any]]:
+    """
+    Regenerates `culture_quiz` and `routine_quiz` when adaptive difficulty actually changes,
+    so Level 1-2 uses concrete direct recall while Level 4-5 uses multi-step reasoning & closer distractors.
+    """
+    lang = patient.get('primary_language', 'Assamese')
+    state = patient.get('state', 'Assam')
+    level_desc = (
+        'Level 1-2 (Gentle, concrete 1-step questions, obvious distractors)'
+        if target_difficulty <= 2
+        else (
+            'Level 3 (Moderate contextual questions with plausible local distractors)'
+            if target_difficulty == 3
+            else 'Level 4-5 (Challenging multi-step reasoning, sequence/association questions, close distractors)'
+        )
+    )
+    prompt = f"""
+You are a geriatric dementia cognitive specialist AI for {state} (North East India).
+Generate fresh 8-question quizzes calibrated strictly to Difficulty {target_difficulty}/5: {level_desc}.
+Provide BOTH native {lang} fields ("question", "options", "hint") AND English fields ("question_en", "options_en", "hint_en") so the user can toggle languages anytime.
+If primary_language is English, both sets are English.
+
+Return ONLY valid JSON:
+- "culture_quiz": 8 items for {state} & {lang} culture
+- "routine_quiz": 8 items based on patient routine={patient.get('daily_routine')}, foods={patient.get('favorite_foods')}, music={patient.get('favorite_music')}, occupation={patient.get('past_occupation')}
+Each item MUST have: "question", "question_en", "options" (4 strings), "options_en" (4 strings), "correct_index" (0..3), "hint", "hint_en", "emoji".
+"""
+    ai_res = _call_gemini_json(prompt)
+    if not ai_res:
+        return None
+    return {
+        'culture_quiz': _normalize_kbc_questions(ai_res.get('culture_quiz'), 'culture', patient, target_difficulty, 8),
+        'routine_quiz': _normalize_kbc_questions(ai_res.get('routine_quiz'), 'routine', patient, target_difficulty, 8),
+        'pattern_quiz': _normalize_kbc_questions([], 'pattern', patient, target_difficulty, 8),
     }
 
 
@@ -369,12 +553,14 @@ def sanitize_session_ai_decision(
     session_data: Dict[str, Any],
     rolling_avg: float,
     delta_from_avg: float,
+    day_wise: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """
     Anti-Hallucination & Clinical Safety Guardrail for session decisions:
     - Enforces +/-1 max difficulty step per session
+    - Uses Day-Wise Progression (hysteresis) for tier updates instead of single-session flips
     - Overrides unsafe retest recommendations during fatigue/repeated errors
-    - Blocks false-positive Mailtrap alerts that contradict actual accuracy metrics
+    - Blocks false-positive Mailtrap alerts
     """
     guardrail_notes: List[str] = []
     accuracy = float(session_data.get('accuracy_pct', 0))
@@ -384,7 +570,6 @@ def sanitize_session_ai_decision(
     current_diff = int(patient.get('current_difficulty', 2))
     current_tier = patient.get('criticality_tier', 'Moderate')
 
-    # 1. Difficulty step-size guardrail (+/-1 max)
     try:
         raw_next_diff = int(ai_res.get('next_difficulty', current_diff))
     except (TypeError, ValueError):
@@ -410,7 +595,6 @@ def sanitize_session_ai_decision(
         else:
             diff_action = 'maintain'
 
-    # 2. Retest safety guardrail
     retest = ai_res.get('retest_decision') if isinstance(ai_res.get('retest_decision'), dict) else {}
     should_retest = bool(retest.get('should_retest', False))
     retest_action = retest.get('action') if retest.get('action') in ALLOWED_RETEST_ACTIONS else 'continue_daily_schedule'
@@ -429,12 +613,11 @@ def sanitize_session_ai_decision(
         wait_hours = 4.0
         retest_reason = 'Fatigue or repeated errors detected; rest and comfort recommended before any retest.'
 
-    # 3. Tier validation
-    new_tier = ai_res.get('updated_criticality_tier')
+    # Day-wise progression decides condition tier (not a single-session spike/dip)
+    new_tier = day_wise['recommended_tier'] if day_wise else current_tier
     if new_tier not in ALLOWED_TIERS:
         new_tier = current_tier
 
-    # 4. Mailtrap Alert anti-hallucination guardrail (block contradictory alerts)
     alert_payload = ai_res.get('alert_payload')
     if isinstance(alert_payload, dict):
         a_type = alert_payload.get('alert_type')
@@ -457,6 +640,12 @@ def sanitize_session_ai_decision(
     else:
         alert_payload = None
 
+    outcome_verdict = (
+        'Needs Gentle Rest'
+        if frustration_guard
+        else ('Strong Recall!' if accuracy >= 80 else 'Steady Progress')
+    )
+
     sanitized_decision = {
         'ai_provider': ai_res.get('ai_provider', 'gemini_live'),
         'previous_difficulty': current_diff,
@@ -466,6 +655,8 @@ def sanitize_session_ai_decision(
         'rolling_average_pct': round(rolling_avg, 1),
         'delta_from_average': delta_from_avg,
         'updated_criticality_tier': new_tier,
+        'day_wise_summary': day_wise,
+        'outcome_verdict': outcome_verdict,
         'retest_decision': {
             'should_retest': should_retest,
             'action': retest_action,
@@ -480,16 +671,12 @@ def sanitize_session_ai_decision(
 
 
 def analyze_initial_criticality(setup_data: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Uses Gemini AI with strict grounding and post-validation to evaluate
-    patient criticality and generate custom NER cultural game cards.
-    """
+    lang = setup_data.get('primary_language', 'Assamese')
     prompt = f"""
 You are a cautious geriatric dementia support AI for North East India (NER).
 STRICT GROUNDING RULES:
 - ONLY use facts, names, state, district, language, and symptoms explicitly present in the Patient Data below.
 - NEVER invent medical diagnoses, prescriptions, medications, or fabricated personal details.
-- Frame care plans as supportive caregiver guidance only.
 
 Return ONLY valid JSON with these exact keys:
 - "criticality_score": integer 5..100
@@ -498,16 +685,10 @@ Return ONLY valid JSON with these exact keys:
 - "recommended_session_minutes": integer 5..12
 - "recommended_focus_domains": array of strings from ["family_recognition", "ner_culture", "daily_routine", "pattern_recall"]
 - "root_cause_care_plan": array of 3-4 concise, practical care recommendations grounded strictly in the provided profile
-- "custom_culture_cards": array of 6 culturally authentic memory cards specific to {setup_data.get('state', 'Assam')} and {setup_data.get('primary_language', 'Assamese')}. Each item MUST have: "id", "name", "local_label", "region", "category", "emoji", "hint".
-- "culture_quiz": array of 8 engaging multiple-choice questions about {setup_data.get('state', 'Assam')}, NER festivals, local food, nature, and {setup_data.get('primary_language', 'Assamese')} culture. Each MUST have: "question", "options" (exactly 4 distinct choices), "correct_index" (0..3), "hint", "emoji".
-- "routine_quiz": array of 8 gentle multiple-choice questions based on the patient's daily_routine, favorite_foods, favorite_music, and past_occupation. Each MUST have: "question", "options" (exactly 4 distinct choices), "correct_index" (0..3), "hint", "emoji".
-- "pattern_quiz": array of 8 cognitive memory & sound/pattern questions for NER elders. Each MUST have: "question", "options" (exactly 4 distinct choices), "correct_index" (0..3), "hint", "emoji".
-
-PURE LANGUAGE RULE (CRITICAL):
-- The patient's chosen primary language is "{setup_data.get('primary_language', 'Assamese')}".
-- Write EVERY "question", EVERY item in "options", and EVERY "hint" in culture_quiz and routine_quiz PURELY in {setup_data.get('primary_language', 'Assamese')}.
-- If primary_language is "English", write everything purely in clear, simple English (no other language).
-- If primary_language is a regional NER language (e.g., Assamese, Nepali, Khasi, Mizo, Manipuri, Bodo), write purely in that chosen language.
+- "custom_culture_cards": array of 6 memory cards for {setup_data.get('state', 'Assam')} and {lang}. Each MUST have: "id", "name", "local_label", "region", "category", "emoji", "hint".
+- "culture_quiz": array of 8 multiple-choice questions about {setup_data.get('state', 'Assam')} & {lang} culture.
+- "routine_quiz": array of 8 multiple-choice questions based on daily_routine, favorite_foods, favorite_music, and past_occupation.
+Each quiz item MUST have BOTH native {lang} fields ("question", "options" [4 strings], "hint") AND English fields ("question_en", "options_en" [4 strings], "hint_en"), plus "correct_index" (0..3) and "emoji".
 
 Patient Data:
 {json.dumps(setup_data, default=str)}
@@ -518,7 +699,6 @@ Patient Data:
         if len(sanitized['custom_culture_cards']) >= 2:
             return sanitized
 
-    # Deterministic fallback when GEMINI_API_KEY is missing or response invalid
     score = 15
     score += {'rare': 5, 'occasional': 15, 'frequent': 28, 'constant': 38}.get(setup_data.get('forgetfulness_freq', 'occasional'), 15)
     score += {'none': 0, 'mild': 10, 'moderate': 20, 'severe': 30}.get(setup_data.get('disorientation_level', 'mild'), 10)
@@ -536,7 +716,6 @@ Patient Data:
         tier, diff, mins = 'Mild', 3, 10
 
     state = setup_data.get('state', 'NER')
-    lang = setup_data.get('primary_language', 'Local Language')
     foods = [f.strip() for f in str(setup_data.get('favorite_foods', '')).split(',') if f.strip()]
     dynamic_cards = [
         {
@@ -585,9 +764,9 @@ Patient Data:
             f'Use calming cue on confusion: {setup_data.get("calming_cues", "Family photos")}.',
         ],
         'custom_culture_cards': dynamic_cards,
-        'culture_quiz': _normalize_kbc_questions([], 'culture', setup_data, 8),
-        'routine_quiz': _normalize_kbc_questions([], 'routine', setup_data, 8),
-        'pattern_quiz': _normalize_kbc_questions([], 'pattern', setup_data, 8),
+        'culture_quiz': _normalize_kbc_questions([], 'culture', setup_data, diff, 8),
+        'routine_quiz': _normalize_kbc_questions([], 'routine', setup_data, diff, 8),
+        'pattern_quiz': _normalize_kbc_questions([], 'pattern', setup_data, diff, 8),
     }
 
 
@@ -597,8 +776,7 @@ def evaluate_session_and_decide(
     recent_sessions: List[Dict[str, Any]],
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """
-    AI Deciding Brain: uses Gemini AI + strict anti-hallucination guardrails
-    to decide difficulty adjustments, retest timing, and Mailtrap family alerts.
+    AI Deciding Brain: uses Day-Wise Progression + Gemini AI + anti-hallucination guardrails.
     """
     accuracy = float(session_data.get('accuracy_pct', 0))
     avg_rt = float(session_data.get('avg_reaction_ms', 5000))
@@ -607,6 +785,10 @@ def evaluate_session_and_decide(
     fatigue_reported = bool(session_data.get('fatigue_reported', False))
     current_diff = int(patient.get('current_difficulty', 2))
     current_tier = patient.get('criticality_tier', 'Moderate')
+
+    # Include current session in day-wise projection
+    projected_sessions = list(recent_sessions) + [session_data]
+    day_wise = compute_day_wise_progression(projected_sessions, current_tier)
 
     past_accuracies = [float(s.get('accuracy_pct', 0)) for s in recent_sessions[-5:]]
     rolling_avg = mean(past_accuracies) if past_accuracies else accuracy
@@ -623,7 +805,7 @@ Return ONLY valid JSON with these exact keys:
 - "next_difficulty": integer 1..5
 - "difficulty_action": one of "increased", "decreased", "maintain", "held_at_minimum", "held_at_maximum"
 - "frustration_guard": boolean
-- "updated_criticality_tier": one of "Mild", "Moderate", "Critical"
+- "updated_criticality_tier": "{day_wise['recommended_tier']}"
 - "retest_decision": {{
     "should_retest": boolean,
     "action": one of "rest_and_comfort", "retest_in_30_minutes", "retest_next_morning", "continue_daily_schedule",
@@ -640,15 +822,16 @@ Return ONLY valid JSON with these exact keys:
 Context:
 - Patient: {patient.get('name')} ({patient.get('state')}, {patient.get('primary_language')})
 - Current Difficulty: {current_diff}/5, Current Tier: {current_tier}
-- Rolling Avg Accuracy: {rolling_avg:.1f}%
+- Day-Wise Trend: {day_wise['trend_label']} ({day_wise['trend_delta']:+}% across {day_wise['active_days']} active days)
 - Latest Session: accuracy={accuracy}%, avg_reaction_ms={avg_rt}, consecutive_wrong={consecutive_wrong}, hints_used={hints_used}, fatigue_reported={fatigue_reported}
 """
     ai_res = _call_gemini_json(prompt)
     if ai_res and 'next_difficulty' in ai_res and 'retest_decision' in ai_res:
         ai_res['ai_provider'] = 'gemini_live'
-        return sanitize_session_ai_decision(ai_res, patient, session_data, rolling_avg, delta_from_avg)
+        return sanitize_session_ai_decision(
+            ai_res, patient, session_data, rolling_avg, delta_from_avg, day_wise=day_wise
+        )
 
-    # Deterministic safety fallback when GEMINI_API_KEY is not configured
     next_diff = current_diff
     difficulty_action = 'maintain'
     frustration_guard = False
@@ -690,11 +873,8 @@ Context:
             'reason': 'Performance is stable; continue normal daily routine.',
         }
 
-    new_tier = current_tier
     alert_payload = None
     if accuracy >= 90 and hints_used == 0 and (len(past_accuracies) == 0 or delta_from_avg >= 10 or current_diff >= 3):
-        if current_tier == 'Moderate' and rolling_avg >= 80:
-            new_tier = 'Mild'
         alert_payload = {
             'alert_type': 'extraordinary_performance',
             'title': 'Extraordinary Cognitive Performance!',
@@ -706,10 +886,6 @@ Context:
             ],
         }
     elif accuracy < 40 or (delta_from_avg <= -22 and len(past_accuracies) >= 2) or consecutive_wrong >= 4:
-        if current_tier == 'Mild':
-            new_tier = 'Moderate'
-        elif current_tier == 'Moderate' and accuracy < 35:
-            new_tier = 'Critical'
         alert_payload = {
             'alert_type': 'critical_decline',
             'title': 'Critical Cognitive Attention Needed',
@@ -721,6 +897,12 @@ Context:
             ],
         }
 
+    outcome_verdict = (
+        'Needs Gentle Rest'
+        if frustration_guard
+        else ('Strong Recall!' if accuracy >= 80 else 'Steady Progress')
+    )
+
     return {
         'ai_provider': 'fallback_no_gemini_key',
         'previous_difficulty': current_diff,
@@ -729,7 +911,9 @@ Context:
         'frustration_guard': frustration_guard,
         'rolling_average_pct': round(rolling_avg, 1),
         'delta_from_average': delta_from_avg,
-        'updated_criticality_tier': new_tier,
+        'updated_criticality_tier': day_wise['recommended_tier'],
+        'day_wise_summary': day_wise,
+        'outcome_verdict': outcome_verdict,
         'retest_decision': retest_decision,
         'alert_triggered': alert_payload is not None,
         'hallucination_guard_applied': False,
@@ -738,17 +922,17 @@ Context:
 
 
 def build_customized_game_pack(patient: Dict[str, Any]) -> Dict[str, Any]:
-    """Builds the game pack purely from user-uploaded family data and AI-generated 20-question KBC quizzes."""
+    diff = int(patient.get('current_difficulty', 2))
     return {
-        'difficulty': int(patient.get('current_difficulty', 2)),
+        'difficulty': diff,
         'patient_name': patient.get('name'),
         'primary_language': patient.get('primary_language', 'Assamese'),
         'state': patient.get('state', 'Assam'),
         'family_cards': patient.get('family_members', []),
         'culture_cards': patient.get('custom_culture_cards', []),
-        'culture_quiz': (patient.get('culture_quiz') or _normalize_kbc_questions([], 'culture', patient, 8))[:8],
-        'routine_quiz': (patient.get('routine_quiz') or _normalize_kbc_questions([], 'routine', patient, 8))[:8],
-        'pattern_quiz': (patient.get('pattern_quiz') or _normalize_kbc_questions([], 'pattern', patient, 8))[:8],
+        'culture_quiz': (patient.get('culture_quiz') or _normalize_kbc_questions([], 'culture', patient, diff, 8))[:8],
+        'routine_quiz': (patient.get('routine_quiz') or _normalize_kbc_questions([], 'routine', patient, diff, 8))[:8],
+        'pattern_quiz': (patient.get('pattern_quiz') or _normalize_kbc_questions([], 'pattern', patient, diff, 8))[:8],
         'routine_steps': patient.get('daily_routine', []),
         'calming_cues': patient.get('calming_cues', ''),
     }

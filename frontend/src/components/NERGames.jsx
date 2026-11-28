@@ -87,6 +87,8 @@ export const KBCQuizGame = memo(function KBCQuizGame({
   difficulty,
   labels,
   voiceProfile,
+  uiLang,
+  primaryLanguage,
   onComplete,
 }) {
   const quizList = useMemo(() => (questions || []).slice(0, 8), [questions]);
@@ -102,16 +104,45 @@ export const KBCQuizGame = memo(function KBCQuizGame({
 
   const currentQ = quizList[index];
 
+  const displayQuestion = useMemo(() => {
+    if (!currentQ) return '';
+    return uiLang === 'english' ? (currentQ.question_en || currentQ.question) : currentQ.question;
+  }, [currentQ, uiLang]);
+
+  const displayOptions = useMemo(() => {
+    if (!currentQ) return [];
+    const opts = uiLang === 'english' ? (currentQ.options_en || currentQ.options) : currentQ.options;
+    return (opts || []).slice(0, 4);
+  }, [currentQ, uiLang]);
+
+  const displayHint = useMemo(() => {
+    if (!currentQ) return '';
+    return uiLang === 'english' ? (currentQ.hint_en || currentQ.hint) : currentQ.hint;
+  }, [currentQ, uiLang]);
+
   const speakQuestion = useCallback(
     (qObj) => {
       if (!qObj) return;
-      const optsText = (qObj.options || [])
+      const qText = uiLang === 'english' ? (qObj.question_en || qObj.question) : qObj.question;
+      const opts = (uiLang === 'english' ? (qObj.options_en || qObj.options) : qObj.options) || [];
+      const optsText = opts
         .slice(0, 4)
-        .map((o, i) => `Option ${OPTION_LABELS[i]}: ${o}`)
+        .map((o, i) => `${OPTION_LABELS[i]}: ${o}`)
         .join('. ');
-      speakWithProfile(`${qObj.question}. ${optsText}`, voiceProfile);
+
+      let langCode = 'en-IN';
+      if (uiLang !== 'english') {
+        const langMap = {
+          Assamese: 'as-IN',
+          Nepali: 'ne-NP',
+          Bodo: 'hi-IN',
+          'Manipuri (Meiteilon)': 'bn-IN',
+        };
+        langCode = langMap[primaryLanguage] || 'en-IN';
+      }
+      speakWithProfile(`${qText}. ${optsText}`, voiceProfile, langCode);
     },
-    [voiceProfile]
+    [primaryLanguage, uiLang, voiceProfile]
   );
 
   useEffect(() => {
@@ -230,7 +261,7 @@ export const KBCQuizGame = memo(function KBCQuizGame({
       </div>
 
       <div className="card" style={{ background: 'var(--surface-soft)', marginBottom: 18, textAlign: 'center' }}>
-        <h3 style={{ margin: '0 0 12px', fontSize: '1.25rem', lineHeight: 1.4 }}>{currentQ.question}</h3>
+        <h3 style={{ margin: '0 0 12px', fontSize: '1.25rem', lineHeight: 1.4 }}>{displayQuestion}</h3>
 
         {currentQ.tone_seq && (
           <button type="button" className="btn btn-help-cyan" onClick={handlePlayChime}>
@@ -252,14 +283,14 @@ export const KBCQuizGame = memo(function KBCQuizGame({
               gap: 8,
             }}
           >
-            <Sparkles size={16} color="var(--primary)" /> {currentQ.hint}
+            <Sparkles size={16} color="var(--primary)" /> {displayHint}
           </div>
         )}
       </div>
 
       {/* 4 Neutral Elevated Answer Cards — Visually Distinct from Cyan Help Buttons */}
       <div className="grid-2" style={{ marginBottom: 18 }}>
-        {currentQ.options.slice(0, 4).map((opt, optIdx) => {
+        {displayOptions.map((opt, optIdx) => {
           const isChosen = selectedIdx === optIdx;
           const isCorrect = optIdx === currentQ.correct_index;
 

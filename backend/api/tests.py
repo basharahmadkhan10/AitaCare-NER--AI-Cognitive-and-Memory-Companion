@@ -206,3 +206,23 @@ class AIHallucinationGuardTests(SimpleTestCase):
         self.assertEqual(decision['retest_decision']['action'], 'rest_and_comfort')
         self.assertEqual(decision['updated_criticality_tier'], 'Moderate')
         self.assertIsNone(alert)
+
+from .ai_engine import compute_day_wise_progression
+
+
+class DayWiseProgressionTests(SimpleTestCase):
+    def test_hysteresis_requires_three_active_days_before_tier_change(self):
+        # Single high session should NOT immediately upgrade Moderate -> Mild
+        one_day = [{'accuracy_pct': 92, 'created_at': '2026-11-26T10:00:00Z'}]
+        res_1 = compute_day_wise_progression(one_day, 'Moderate')
+        self.assertEqual(res_1['recommended_tier'], 'Moderate')
+
+        # 3 consecutive active days >= 75% SHOULD upgrade Moderate -> Mild
+        three_days = [
+            {'accuracy_pct': 80, 'created_at': '2026-11-26T10:00:00Z'},
+            {'accuracy_pct': 84, 'created_at': '2026-11-27T10:00:00Z'},
+            {'accuracy_pct': 88, 'created_at': '2026-11-28T10:00:00Z'},
+        ]
+        res_3 = compute_day_wise_progression(three_days, 'Moderate')
+        self.assertEqual(res_3['recommended_tier'], 'Mild')
+        self.assertEqual(res_3['active_days'], 3)

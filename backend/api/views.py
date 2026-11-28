@@ -8,7 +8,9 @@ from rest_framework.response import Response
 from .ai_engine import (
     analyze_initial_criticality,
     build_customized_game_pack,
+    compute_day_wise_progression,
     evaluate_session_and_decide,
+    generate_quizzes_for_difficulty,
 )
 from .auth import create_tokens, decode_token, hash_password, require_auth, verify_password
 from .db import get_collection, mongo_manager
@@ -266,18 +268,20 @@ def submit_game_session(request):
     }
     sessions_col.insert_one(dict(session_doc))
 
-    # Update patient adaptive state
-    patients_col.update_one(
-        {'id': patient['id']},
-        {
-            '$set': {
-                'current_difficulty': ai_decision['next_difficulty'],
-                'criticality_tier': ai_decision['updated_criticality_tier'],
-                'last_retest_decision': ai_decision['retest_decision'],
-                'updated_at': datetime.now(timezone.utc).isoformat(),
-            }
-        },
-    )
+    # Update patient adaptive state & regenerate level-calibrated quizzes if difficulty changed
+    update_fields = {
+        'current_difficulty': ai_decision['next_difficulty'],
+        'criticality_tier': ai_decision['updated_criticality_tier'],
+        'last_retest_decision': ai_decision['retest_decision'],
+        'day_wise_summary': ai_decision.get('day_wise_summary'),
+        'updated_at': datetime.now(timezone.utc).isoformat(),
+    }
+    if ai_decision['next_difficulty'] != patient.get('current_difficulty'):
+        adapted_quizzes = generate_quizzes_for_difficulty(patient, ai_decision['next_difficulty'])
+        if adapted_quizzes:
+            update_fields.update(adapted_quizzes)
+
+    patients_col.update_one({'id': patient['id']}, {'$set': update_fields})
 
     alert_doc = None
     if alert_payload:
@@ -327,6 +331,8 @@ def progression_dashboard(request):
         else 0
     )
 
+    day_wise = compute_day_wise_progression(clean_sessions, clean_patient.get('criticality_tier', 'Moderate'))
+
     return Response({
         'patient': clean_patient,
         'summary': {
@@ -335,6 +341,7 @@ def progression_dashboard(request):
             'current_difficulty': clean_patient.get('current_difficulty', 2),
             'criticality_tier': clean_patient.get('criticality_tier', 'Moderate'),
             'last_retest_decision': clean_patient.get('last_retest_decision'),
+            'day_wise_summary': day_wise,
         },
         'sessions': clean_sessions[-20:],
         'alerts': list(reversed(clean_alerts[-15:])),

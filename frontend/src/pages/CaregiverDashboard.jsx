@@ -196,8 +196,14 @@ export default function CaregiverDashboard() {
 
         <div className="card">
           <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <TrendingUp size={20} color="var(--primary)" /> Recall Progress Trend (%)
+            <TrendingUp size={20} color="var(--primary)" /> Day-Wise Recall Progress (%)
           </h3>
+          {summary.day_wise_summary && (
+            <p style={{ fontSize: '0.86rem', color: 'var(--muted)', margin: '0 0 10px' }}>
+              <strong>{summary.day_wise_summary.trend_label}</strong> across{' '}
+              <strong>{summary.day_wise_summary.active_days}</strong> day(s) — {summary.day_wise_summary.tier_reason}
+            </p>
+          )}
           {sessions.length === 0 ? (
             <p style={{ color: 'var(--muted)' }}>No sessions recorded yet.</p>
           ) : (

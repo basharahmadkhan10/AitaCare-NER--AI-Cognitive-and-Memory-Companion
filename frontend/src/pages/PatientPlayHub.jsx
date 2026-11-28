@@ -38,12 +38,17 @@ export default function PatientPlayHub() {
   const [showMemoryBook, setShowMemoryBook] = useState(false);
   const [showCalmModal, setShowCalmModal] = useState(false);
   const [activeAlarm, setActiveAlarm] = useState(null);
-  const [reminderLang, setReminderLang] = useState('person'); // 'person' | 'english'
+  const [uiLang, setUiLang] = useState(() => localStorage.getItem('aitacare_ui_lang') || 'native'); // 'native' | 'english'
   const triggeredAlarmsRef = useRef(new Set());
 
+  const handleUiLangChange = useCallback((mode) => {
+    setUiLang(mode);
+    localStorage.setItem('aitacare_ui_lang', mode);
+  }, []);
+
   const labels = useMemo(
-    () => getPatientLabels(patient?.primary_language),
-    [patient?.primary_language]
+    () => getPatientLabels(uiLang === 'english' ? 'English' : patient?.primary_language),
+    [patient?.primary_language, uiLang]
   );
 
   const voiceProfile = useMemo(
@@ -53,7 +58,7 @@ export default function PatientPlayHub() {
 
   const speakReminder = useCallback(
     (text, forceLang) => {
-      const langMode = forceLang || reminderLang;
+      const langMode = forceLang || uiLang;
       let langCode;
       if (langMode === 'english') {
         langCode = 'en-IN';
@@ -68,23 +73,23 @@ export default function PatientPlayHub() {
       }
       speakWithProfile(text, voiceProfile, langCode);
     },
-    [patient?.primary_language, reminderLang, voiceProfile]
+    [patient?.primary_language, uiLang, voiceProfile]
   );
 
   const playRoutineAudio = useCallback(
     (item) => {
-      const targetLang = reminderLang === 'english' ? 'English' : patient?.primary_language;
+      const targetLang = uiLang === 'english' ? 'English' : patient?.primary_language;
       const speechText = formatReminderSpeech(targetLang, item.time, item.task);
-      if (reminderLang === 'person' && item.audio_note) {
+      if (uiLang !== 'english' && item.audio_note) {
         const audio = new Audio(item.audio_note);
         audio.play().catch(() => {
-          speakReminder(speechText, 'person');
+          speakReminder(speechText, 'native');
         });
       } else {
-        speakReminder(speechText, reminderLang);
+        speakReminder(speechText, uiLang);
       }
     },
-    [patient?.primary_language, reminderLang, speakReminder]
+    [patient?.primary_language, speakReminder, uiLang]
   );
 
   const routineReminders = useMemo(
@@ -147,6 +152,7 @@ export default function PatientPlayHub() {
         setLastResult({
           offline: false,
           accuracy_pct: payload.accuracy_pct,
+          avg_reaction_sec: ((payload.avg_reaction_ms || 4000) / 1000).toFixed(1),
           ai_decision: res.data.ai_decision,
           alert_sent: res.data.alert_sent,
         });
@@ -183,7 +189,43 @@ export default function PatientPlayHub() {
               {patient.state} • Language: {patient.primary_language} • AI Adaptive Level {difficulty}/5
             </p>
           </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {patient.primary_language && patient.primary_language !== 'English' && (
+              <div style={{ display: 'flex', background: 'rgba(255,255,255,0.2)', borderRadius: 999, padding: 3 }}>
+                <button
+                  type="button"
+                  onClick={() => handleUiLangChange('native')}
+                  style={{
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '6px 12px',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                    background: uiLang === 'native' ? '#fff' : 'transparent',
+                    color: uiLang === 'native' ? 'var(--primary-dark)' : '#fff',
+                  }}
+                >
+                  {patient.primary_language}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUiLangChange('english')}
+                  style={{
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '6px 12px',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                    background: uiLang === 'english' ? '#fff' : 'transparent',
+                    color: uiLang === 'english' ? 'var(--primary-dark)' : '#fff',
+                  }}
+                >
+                  English
+                </button>
+              </div>
+            )}
             <button
               type="button"
               className="btn"
@@ -300,28 +342,44 @@ export default function PatientPlayHub() {
 
       {lastResult && (
         <div className="card" style={{ marginBottom: 20, borderColor: 'var(--primary)', background: 'var(--surface-soft)' }}>
-          <h3 style={{ margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={20} color="var(--primary)" /> Session Complete — {lastResult.accuracy_pct}% Recall
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Sparkles size={20} color="var(--primary)" /> Session Outcome — {lastResult.accuracy_pct}% Recall
+            </h3>
+            {!lastResult.offline && lastResult.ai_decision?.outcome_verdict && (
+              <span className="badge badge-mild" style={{ fontSize: '0.88rem' }}>
+                {lastResult.ai_decision.outcome_verdict}
+              </span>
+            )}
+          </div>
           {lastResult.offline ? (
             <p style={{ margin: 0 }}>{lastResult.message}</p>
           ) : (
-            <div style={{ fontSize: '0.95rem' }}>
-              <p style={{ margin: '4px 0' }}>
-                <strong>AI Brain Decision:</strong> Difficulty adjusted to{' '}
-                <strong>Level {lastResult.ai_decision?.next_difficulty}/5</strong> (
-                {lastResult.ai_decision?.difficulty_action}).
-              </p>
-              <p style={{ margin: '4px 0' }}>
-                <strong>Retest Guidance:</strong> {lastResult.ai_decision?.retest_decision?.reason}
-              </p>
-              {lastResult.alert_sent && (
-                <p style={{ margin: '6px 0 0', color: 'var(--primary-dark)', fontWeight: 700 }}>
-                  Mailtrap Family Alert dispatched ({lastResult.alert_sent.alert_type}) to{' '}
-                  {lastResult.alert_sent.recipients?.join(', ')}
-                </p>
-              )}
+            <div className="grid-3" style={{ gap: 12 }}>
+              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Response &amp; Level</div>
+                <div style={{ fontWeight: 700, marginTop: 2 }}>
+                  {lastResult.avg_reaction_sec}s / question • Next Level {lastResult.ai_decision?.next_difficulty}/5
+                </div>
+              </div>
+              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Day-Wise Trend</div>
+                <div style={{ fontWeight: 700, marginTop: 2 }}>
+                  {lastResult.ai_decision?.day_wise_summary?.trend_label || 'Baseline'} ({lastResult.ai_decision?.day_wise_summary?.active_days || 1} day(s))
+                </div>
+              </div>
+              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Next Care Step</div>
+                <div style={{ fontSize: '0.88rem', marginTop: 2 }}>
+                  {lastResult.ai_decision?.retest_decision?.reason}
+                </div>
+              </div>
             </div>
+          )}
+          {lastResult.alert_sent && (
+            <p style={{ margin: '10px 0 0', color: 'var(--primary-dark)', fontWeight: 700, fontSize: '0.9rem' }}>
+              Family Email Alert sent ({lastResult.alert_sent.alert_type}) to {lastResult.alert_sent.recipients?.join(', ')}
+            </p>
           )}
         </div>
       )}
@@ -379,6 +437,8 @@ export default function PatientPlayHub() {
               difficulty={difficulty}
               labels={labels}
               voiceProfile={voiceProfile}
+              uiLang={uiLang}
+              primaryLanguage={patient.primary_language}
               onComplete={handleGameComplete}
             />
           )}
@@ -397,6 +457,8 @@ export default function PatientPlayHub() {
               difficulty={difficulty}
               labels={labels}
               voiceProfile={voiceProfile}
+              uiLang={uiLang}
+              primaryLanguage={patient.primary_language}
               onComplete={handleGameComplete}
             />
           )}
@@ -408,6 +470,8 @@ export default function PatientPlayHub() {
               difficulty={difficulty}
               labels={labels}
               voiceProfile={voiceProfile}
+              uiLang={uiLang}
+              primaryLanguage={patient.primary_language}
               onComplete={handleGameComplete}
             />
           )}
@@ -467,27 +531,9 @@ export default function PatientPlayHub() {
               <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Bell size={22} color="var(--accent)" /> {labels.companionHeading}
               </h2>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  className={`interactive-pill ${reminderLang === 'person' ? 'active' : ''}`}
-                  style={{ padding: '5px 12px', fontSize: '0.8rem' }}
-                  onClick={() => setReminderLang('person')}
-                >
-                  {patient.primary_language || 'Person Voice'}
-                </button>
-                <button
-                  type="button"
-                  className={`interactive-pill ${reminderLang === 'english' ? 'active' : ''}`}
-                  style={{ padding: '5px 12px', fontSize: '0.8rem' }}
-                  onClick={() => setReminderLang('english')}
-                >
-                  English
-                </button>
-              </div>
             </div>
             <p style={{ color: 'var(--muted)', marginTop: 0 }}>
-              Tap any reminder to hear it in {reminderLang === 'english' ? 'English' : `${patient.primary_language} / Recorded Voice`} (alarms also pop up automatically):
+              Tap any reminder to hear it in {uiLang === 'english' ? 'English' : `${patient.primary_language} / Recorded Voice`} (alarms also pop up automatically):
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {routineReminders.length === 0 ? (
@@ -503,7 +549,7 @@ export default function PatientPlayHub() {
                   >
                     <span>
                       <strong>{r.time}</strong> — {r.task}
-                      {r.audio_note && reminderLang === 'person' && (
+                      {r.audio_note && uiLang !== 'english' && (
                         <span className="badge badge-online" style={{ marginLeft: 8 }}>Voice</span>
                       )}
                     </span>
