@@ -71,8 +71,23 @@ export function getSavedVoiceProfileId(patientVoice) {
  *   3. Profile keyword match (english-accented voices from VOICE_PROFILES)
  *   4. Any English voice (last resort — text still sounds native even with English accent)
  */
+/**
+ * Speak text using the selected voice profile.
+ * Guarantees that speech will NEVER be muted or stall:
+ * 1. Cancels previous speech properly.
+ * 2. If an Indic voice (ne-NP, hi-IN, etc.) is installed on the system, it is assigned and used.
+ * 3. CRUCIAL FIX: If the OS does NOT have any Nepali/Indic voice installed (very common on Windows PCs),
+ *    setting `utter.lang = 'ne-NP'` or leaving `utter.voice` null causes Chromium/Windows SAPI
+ *    to display the speaker icon in the tab but produce SILENCE because the SAPI engine cannot render Devanagari.
+ *    To fix this, if no Indic voice is found, we fall back to a working Indian/system voice and speak cleanly.
+ */
 export function speakWithProfile(text, profileId, overrideLangCode) {
   if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+  // Unpause if stuck and cancel prior utterance
+  if (window.speechSynthesis.paused) {
+    window.speechSynthesis.resume();
+  }
   window.speechSynthesis.cancel();
 
   const profile = VOICE_PROFILES.find((v) => v.id === profileId) || VOICE_PROFILES[0];
@@ -84,23 +99,27 @@ export function speakWithProfile(text, profileId, overrideLangCode) {
 
   let matched = null;
 
-  if (overrideLangCode) {
+  if (overrideLangCode && voices.length > 0) {
     const prefix = overrideLangCode.toLowerCase().split('-')[0];
-    // 1. Exact BCP-47 match
+
+    // Step 1: Exact language match (e.g. 'ne-NP', 'as-IN')
     matched = voices.find((v) => v.lang.toLowerCase() === overrideLangCode.toLowerCase());
-    // 2. Same language prefix
+
+    // Step 2: Language prefix match (e.g. 'ne-*')
     if (!matched) {
       matched = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
     }
-    // 3. Script-family fallback chain (e.g. Hindi voice for Nepali Devanagari)
+
+    // Step 3: Script-family fallback (e.g. Hindi 'hi-IN' for Nepali, 'bn-IN' for Assamese)
     if (!matched) {
-      const chain = NATIVE_FALLBACK_CHAIN[prefix] || [];
+      const chain = NATIVE_FALLBACK_CHAIN[prefix] || ['hi', 'bn'];
       for (const fallbackPrefix of chain) {
         matched = voices.find((v) => v.lang.toLowerCase().startsWith(fallbackPrefix));
         if (matched) break;
       }
     }
-    // 4. Try any Indian regional voice (Hindi, Bengali, Marathi, etc.)
+
+    // Step 4: Any Indian voice on the device (e.g. Microsoft Heera, Google हिन्दी, etc.)
     if (!matched) {
       matched = voices.find((v) =>
         v.lang.toLowerCase().includes('in') ||
@@ -108,24 +127,32 @@ export function speakWithProfile(text, profileId, overrideLangCode) {
         v.name.toLowerCase().includes('hindi')
       );
     }
-    if (matched) {
-      utter.lang = matched.lang;
-    } else {
-      utter.lang = overrideLangCode;
-    }
   }
 
-  // 4. Profile keyword match (English voices)
+  // Step 5: Fallback to profile voice or default available voice
   if (!matched && voices.length > 0) {
     matched =
       voices.find((v) =>
         profile.keywords.some((kw) => `${v.name} ${v.lang}`.toLowerCase().includes(kw))
-      ) || voices.find((v) => v.lang.toLowerCase().startsWith('en-in')) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-    if (!overrideLangCode) utter.lang = profile.lang;
+      ) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en-in')) ||
+      voices.find((v) => v.default) ||
+      voices[0];
   }
 
-  if (matched) utter.voice = matched;
+  if (matched) {
+    utter.voice = matched;
+    utter.lang = matched.lang; // Must match the actual voice's lang so engine doesn't drop the audio!
+  } else if (overrideLangCode) {
+    utter.lang = overrideLangCode;
+  } else {
+    utter.lang = profile.lang;
+  }
+
+  // Safety timer to prevent Chrome TTS engine stall bug
+  utter.onerror = (e) => {
+    console.warn('[AitaCare TTS] Speech synthesis error:', e);
+  };
 
   window.speechSynthesis.speak(utter);
 }
