@@ -22,7 +22,7 @@ const EN = {
   cultureGameTitle: 'NER Cultural & Heritage Quiz (8 Questions)',
   familyGameTitle: 'Apno Ko Pehchano (Family Memory)',
   routineGameTitle: 'My Daily Life Quiz (8 Questions)',
-  patternGameTitle: 'Folk Tone & Memory Quiz (8 Questions)',
+  patternGameTitle: 'Folk Tone & Memory Quiz (5 Questions)',
 };
 
 const TRANSLATIONS = {
@@ -47,7 +47,7 @@ const TRANSLATIONS = {
     cultureGameTitle: 'অসম আৰু উত্তৰ-পূব সংস্কৃতি খেল (৮ টা প্ৰশ্ন)',
     familyGameTitle: 'আপোনজনক চিনি লওক (পৰিয়ালৰ স্মৃতি)',
     routineGameTitle: 'মোৰ দৈনন্দিন জীৱন খেল (৮ টা প্ৰশ্ন)',
-    patternGameTitle: 'লোক-সুৰ আৰু স্মৃতি খেল (৮ টা প্ৰশ্ন)',
+    patternGameTitle: 'লোক-সুৰ আৰু স্মৃতি খেল (৫ টা প্ৰশ্ন)',
   },
   Nepali: {
     ...EN,
@@ -69,7 +69,7 @@ const TRANSLATIONS = {
     cultureGameTitle: 'संस्कृति र सम्पदा प्रश्नोत्तर (८ प्रश्न)',
     familyGameTitle: 'आफन्त चिन्नुहोस् (परिवार सम्झना)',
     routineGameTitle: 'मेरो दैनिक जीवन प्रश्नोत्तर (८ प्रश्न)',
-    patternGameTitle: 'लोक धुन र सम्झना खेल (८ प्रश्न)',
+    patternGameTitle: 'लोक धुन र सम्झना खेल (५ प्रश्न)',
   },
   Khasi: {
     ...EN,

@@ -91,7 +91,8 @@ export const KBCQuizGame = memo(function KBCQuizGame({
   primaryLanguage,
   onComplete,
 }) {
-  const quizList = useMemo(() => (questions || []).slice(0, 8), [questions]);
+  const targetCount = gameType === 'folk_pattern' ? 5 : 8;
+  const quizList = useMemo(() => (questions || []).slice(0, targetCount), [questions, targetCount]);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [wrongStreak, setWrongStreak] = useState(0);

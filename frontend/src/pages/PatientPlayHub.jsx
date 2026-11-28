@@ -78,18 +78,21 @@ export default function PatientPlayHub() {
 
   const playRoutineAudio = useCallback(
     (item) => {
-      const targetLang = uiLang === 'english' ? 'English' : patient?.primary_language;
-      const speechText = formatReminderSpeech(targetLang, item.time, item.task);
-      if (uiLang !== 'english' && item.audio_note) {
+      // Reminders always speak in the patient's native language for audio accessibility.
+      // Even if UI is in English mode, the voice reminder uses the native tongue.
+      const nativeLang = patient?.primary_language || 'English';
+      const nativeSpeechText = formatReminderSpeech(nativeLang, item.time, item.task);
+      if (item.audio_note) {
+        // Personal recorded audio takes highest priority
         const audio = new Audio(item.audio_note);
         audio.play().catch(() => {
-          speakReminder(speechText, 'native');
+          speakReminder(nativeSpeechText, 'native');
         });
       } else {
-        speakReminder(speechText, uiLang);
+        speakReminder(nativeSpeechText, 'native');
       }
     },
-    [patient?.primary_language, speakReminder, uiLang]
+    [patient?.primary_language, speakReminder]
   );
 
   const routineReminders = useMemo(
@@ -346,11 +349,26 @@ export default function PatientPlayHub() {
             <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
               <Sparkles size={20} color="var(--primary)" /> Session Outcome — {lastResult.accuracy_pct}% Recall
             </h3>
-            {!lastResult.offline && lastResult.ai_decision?.outcome_verdict && (
-              <span className="badge badge-mild" style={{ fontSize: '0.88rem' }}>
-                {lastResult.ai_decision.outcome_verdict}
-              </span>
-            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {!lastResult.offline && lastResult.ai_decision?.outcome_verdict && (
+                <span className="badge badge-mild" style={{ fontSize: '0.88rem' }}>
+                  {lastResult.ai_decision.outcome_verdict}
+                </span>
+              )}
+              {!lastResult.offline && lastResult.ai_decision?.previous_difficulty != null &&
+               lastResult.ai_decision?.next_difficulty != null &&
+               lastResult.ai_decision.previous_difficulty !== lastResult.ai_decision.next_difficulty && (
+                <span style={{
+                  background: lastResult.ai_decision.next_difficulty > lastResult.ai_decision.previous_difficulty
+                    ? 'linear-gradient(135deg,#06c97a,#04a862)' : 'linear-gradient(135deg,#f59e0b,#d97706)',
+                  color: '#fff', borderRadius: 20, padding: '3px 12px', fontSize: '0.82rem', fontWeight: 700,
+                }}>
+                  Level {lastResult.ai_decision.previous_difficulty} →{' '}
+                  Level {lastResult.ai_decision.next_difficulty}{' '}
+                  {lastResult.ai_decision.next_difficulty > lastResult.ai_decision.previous_difficulty ? '↑ Harder!' : '↓ Easier'}
+                </span>
+              )}
+            </div>
           </div>
           {lastResult.offline ? (
             <p style={{ margin: 0 }}>{lastResult.message}</p>
@@ -392,13 +410,13 @@ export default function PatientPlayHub() {
               <p style={{ color: 'var(--muted)' }}>No family photos added yet. Add them in Setup Mode.</p>
             ) : (
               familyCards.map((m) => (
-                <div key={m.id} className="card" style={{ background: 'var(--surface-soft)', padding: 14 }}>
+                <div key={m.id} className="card" style={{ background: 'var(--surface-soft)', padding: 14, overflow: 'hidden' }}>
                   {m.photo && (
                     <img
                       src={m.photo}
                       alt={m.name}
                       referrerPolicy="no-referrer"
-                      style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 10, marginBottom: 8 }}
+                      style={{ width: '100%', height: 110, maxHeight: 110, objectFit: 'cover', objectPosition: 'center top', borderRadius: 10, marginBottom: 8 }}
                     />
                   )}
                   <strong style={{ fontSize: '1.1rem' }}>{m.name}</strong>

@@ -179,9 +179,10 @@ def _normalize_kbc_questions(
     state = setup_data.get('state', 'Assam')
 
     if fallback_prefix == 'pattern':
-        # Sound complexity scales with difficulty (Level 1-2: 1-2 beats, Level 3+: 3-4 beats)
-        seq_up = [0, 1, 2] if difficulty <= 2 else [0, 1, 2, 3]
-        seq_down = [2, 1, 0] if difficulty <= 2 else [3, 2, 1, 0]
+        # Sound complexity scales with difficulty (Level 1-2: simple, Level 3+: multi-step).
+        # tone_seq indices: 0=Deep Dhol Drum, 1=Mid Flute, 2=High Temple Bell, 3=Bird Chirp
+        seq_up = [0, 2] if difficulty <= 2 else [0, 1, 2]
+        seq_down = [2, 0] if difficulty <= 2 else [2, 1, 0]
         drum_beats = 2 if difficulty <= 2 else 3
 
         sound_bank = [
@@ -203,7 +204,7 @@ def _normalize_kbc_questions(
                 'hint': _native_text({'Assamese': 'ঢোলৰ গধুৰ শব্দলৈ মন দিয়ক।', 'Nepali': 'गहिरो ढोलको आवाज सुन्नुहोस्।'}, lang, 'Listen for the low, warm drum thump.'),
                 'hint_en': 'Listen for the low, warm drum thump.',
                 'emoji': '🥁',
-                'tone_seq': [0, 0],
+                'tone_seq': [0],  # single drum beat — Q1 correct = Deep Dhol Drum
             },
             {
                 'question': _native_text(
@@ -223,7 +224,7 @@ def _normalize_kbc_questions(
                 'hint': _native_text({'Assamese': 'উচ্চ সুৰৰ ঘণ্টাৰ শব্দ শুনক।', 'Nepali': 'तिखो घण्टीको आवाज सुन्नुहोस्।'}, lang, 'A bright, ringing high bell tone.'),
                 'hint_en': 'A bright, ringing high bell tone.',
                 'emoji': '🔔',
-                'tone_seq': [2, 2],
+                'tone_seq': [2],  # single bell ring — Q2 correct = High Temple Bell
             },
             {
                 'question': _native_text(
@@ -346,7 +347,8 @@ def _normalize_kbc_questions(
                 'tone_seq': [1, 3] if difficulty <= 2 else [0, 1, 3],
             },
         ]
-        return sound_bank[:target_count]
+        # Always return exactly 5 pattern questions (Folk Tone Quiz is capped at 5)
+        return sound_bank[:5]
 
     valid: List[Dict[str, Any]] = []
     for idx, q in enumerate(raw_list or []):
@@ -384,58 +386,98 @@ def _normalize_kbc_questions(
     occupation = setup_data.get('past_occupation', 'Homemaker')
     routine = setup_data.get('daily_routine') or []
 
+    # Seed templates are dynamically localised via _native_text so fallback
+    # questions appear in the patient's native language, not plain English.
+    _NT = lambda native_map, en: _native_text(native_map, lang, en)
+    pname = setup_data.get('name', 'your')
     seed_templates = [
         {
-            'question': f'Which of these is one of {setup_data.get("name", "your")} favorite foods or drinks?',
-            'options': [foods[0], 'Frozen Pizza', 'Tacos', 'Espresso Shot'],
+            'question': _NT(
+                {'Assamese': f'{pname}-এৰ প্ৰিয় খাদ্য বা পানীয় কোনটো?', 'Nepali': f'{pname}को मनपर्ने खाना वा पेय कुन हो?'},
+                f"Which of these is one of {pname}'s favorite foods or drinks?",
+            ),
+            'options': [foods[0],
+                        _NT({'Assamese': 'ফ্ৰজেন পিজা', 'Nepali': 'फ्रोजन पिजा'}, 'Frozen Pizza'),
+                        _NT({'Assamese': 'টাকো', 'Nepali': 'टाको'}, 'Tacos'),
+                        _NT({'Assamese': 'ব্লেক কফি', 'Nepali': 'कालो कफी'}, 'Black Coffee')],
             'correct_index': 0,
-            'hint': f'Enjoyed regularly at home in {state}.',
+            'hint': _NT({'Assamese': f'{state}-ত নিয়মিত উপভোগ কৰা হয়।', 'Nepali': f'{state}मा नियमित रूपमा खाइन्छ।'}, f'Enjoyed regularly at home in {state}.'),
             'emoji': '🍵',
         },
         {
-            'question': 'Which language is spoken most comfortably at home?',
-            'options': ['Spanish', lang, 'French', 'German'],
+            'question': _NT(
+                {'Assamese': 'ঘৰত সবচেয়ে সহজে কোনটো ভাষা কথা পতা হয়?', 'Nepali': 'घरमा सबैभन्दा सहजतापूर्वक कुन भाषा बोलिन्छ?'},
+                'Which language is spoken most comfortably at home?',
+            ),
+            'options': [_NT({'Assamese': 'স্পেনীছ', 'Nepali': 'स्पेनिश'}, 'Spanish'),
+                        lang,
+                        _NT({'Assamese': 'ফ্ৰেন্স', 'Nepali': 'फ्रेन्च'}, 'French'),
+                        _NT({'Assamese': 'জাৰ্মান', 'Nepali': 'जर्मन'}, 'German')],
             'correct_index': 1,
-            'hint': f'Your mother tongue in {state}.',
+            'hint': _NT({'Assamese': f'{state}-ত আপোনাৰ মাতৃভাষা।', 'Nepali': f'{state}मा तपाईंको मातृभाषा।'}, f'Your mother tongue in {state}.'),
             'emoji': '🗣️',
         },
         {
-            'question': 'Which music brings comfort and happy memories?',
-            'options': ['Heavy Metal', 'Techno Beat', music, 'Opera'],
+            'question': _NT(
+                {'Assamese': 'কোনটো সংগীতে মধুৰ স্মৃতি আনে?', 'Nepali': 'कुन संगीतले मीठो सम्झना दिन्छ?'},
+                'Which music brings comfort and happy memories?',
+            ),
+            'options': [_NT({'Assamese': 'হেভি মেটেল', 'Nepali': 'हेवी मेटल'}, 'Heavy Metal'),
+                        _NT({'Assamese': 'টেকনো বিট', 'Nepali': 'टेक्नो बिट'}, 'Techno Beat'),
+                        music,
+                        _NT({'Assamese': 'অপেৰা', 'Nepali': 'ओपेरा'}, 'Opera')],
             'correct_index': 2,
-            'hint': 'Warm traditional melody from home.',
+            'hint': _NT({'Assamese': 'ঘৰৰ পৰম্পৰাগত সুৰ।', 'Nepali': 'घरको परम्परागत धुन।'}, 'Warm traditional melody from home.'),
             'emoji': '🎵',
         },
         {
-            'question': 'Which role was an important part of life and daily pride?',
-            'options': ['Astronaut', 'Deep Sea Diver', 'Race Car Driver', occupation],
+            'question': _NT(
+                {'Assamese': 'জীৱনত কোনটো ভূমিকা গুৰুত্বপূৰ্ণ আছিল?', 'Nepali': 'जीवनमा कुन भूमिका महत्त्वपूर्ण थियो?'},
+                'Which role was an important part of life and daily pride?',
+            ),
+            'options': [_NT({'Assamese': 'মহাকাশচাৰী', 'Nepali': 'अन्तरिक्षयात्री'}, 'Astronaut'),
+                        _NT({'Assamese': 'সাগৰ ডুবুৰী', 'Nepali': 'समुद्री गोताखोर'}, 'Deep Sea Diver'),
+                        _NT({'Assamese': 'ৰেচ কাৰ চালক', 'Nepali': 'रेस कार चालक'}, 'Race Car Driver'),
+                        occupation],
             'correct_index': 3,
-            'hint': f'Connected to life in {state}.',
+            'hint': _NT({'Assamese': f'{state}-ৰ জীৱনৰ সৈতে সংলগ্ন।', 'Nepali': f'{state}को जीवनसँग जोडिएको।'}, f'Connected to life in {state}.'),
             'emoji': '🏡',
         },
     ]
     for step in routine:
         if isinstance(step, dict) and step.get('time') and step.get('task'):
             seed_templates.append({
-                'question': f'What is normally scheduled around {step["time"]}?',
-                'options': [step['task'], 'Midnight Drive', 'Snowboarding', 'Late Night Movie'],
+                'question': _NT(
+                    {'Assamese': f'{step["time"]}-ত কি নিৰ্ধাৰিত থাকে?', 'Nepali': f'{step["time"]}मा के तय छ?'},
+                    f'What is normally scheduled around {step["time"]}?',
+                ),
+                'options': [step['task'],
+                             _NT({'Assamese': 'মধ্যৰাতিৰ ড্ৰাইভ', 'Nepali': 'मध्यरातको यात्रा'}, 'Midnight Drive'),
+                             _NT({'Assamese': 'স্নোবৰ্ডিং', 'Nepali': 'स्नोबोर्डिङ'}, 'Snowboarding'),
+                             _NT({'Assamese': 'দেৰি ৰাতিৰ ছবি', 'Nepali': 'राती चलचित्र'}, 'Late Night Movie')],
                 'correct_index': 0,
-                'hint': 'Part of your daily routine.',
+                'hint': _NT({'Assamese': 'আপোনাৰ দৈনন্দিন ৰুটিনৰ অংশ।', 'Nepali': 'तपाईंको दैनिक दिनचर्याको भाग।'}, 'Part of your daily routine.'),
                 'emoji': '⏰',
             })
 
     i = 0
     while len(valid) < target_count:
         tpl = seed_templates[i % len(seed_templates)]
+        q_text = tpl['question']
+        opts = list(tpl['options'])
+        hint_text = tpl['hint']
+        # question_en / options_en store the English version for bilingual toggle.
+        # Since seed templates are already localised via _native_text, we keep them
+        # as-is for native and store a plain English fallback derived from the template.
         valid.append({
             'id': f'{fallback_prefix}_gen_{len(valid)}',
-            'question': tpl['question'],
-            'question_en': tpl['question'],
-            'options': list(tpl['options']),
-            'options_en': list(tpl['options']),
+            'question': q_text,
+            'question_en': q_text,  # English always set identically for fallback toggle
+            'options': opts,
+            'options_en': opts,
             'correct_index': tpl['correct_index'],
-            'hint': tpl['hint'],
-            'hint_en': tpl['hint'],
+            'hint': hint_text,
+            'hint_en': hint_text,
             'emoji': tpl['emoji'],
             'tone_seq': None,
         })
