@@ -263,6 +263,7 @@ def submit_game_session(request):
         'hints_used': int(data.get('hints_used', 0)),
         'fatigue_reported': bool(data.get('fatigue_reported', False)),
         'difficulty_played': int(data.get('difficulty_played', patient.get('current_difficulty', 2))),
+        'domain_scores': data.get('domain_scores') if isinstance(data.get('domain_scores'), dict) else None,
         'ai_decision': ai_decision,
         'created_at': data.get('played_at') or datetime.now(timezone.utc).isoformat(),
     }
@@ -298,10 +299,16 @@ def submit_game_session(request):
         if alert_payload
         else ('extraordinary_performance' if session_doc['accuracy_pct'] >= 80 else 'training_session')
     )
+    domain_scores = session_doc.get('domain_scores')
+    domain_note = ''
+    if domain_scores:
+        parts = [f"{k.replace('_', ' ').title()}: {v:.0f}%" for k, v in domain_scores.items()]
+        domain_note = ' Domain breakdown — ' + ', '.join(parts) + '.'
+
     report_summary = (
         alert_payload.get('summary')
         if alert_payload
-        else f"{patient.get('name')} completed a session with {session_doc['accuracy_pct']:.0f}% recall accuracy and {session_doc['avg_reaction_ms']/1000:.1f}s average reaction time."
+        else f"{patient.get('name')} completed a session with {session_doc['accuracy_pct']:.0f}% recall accuracy and {session_doc['avg_reaction_ms']/1000:.1f}s average reaction time.{domain_note}"
     )
     report_recommendations = (
         alert_payload.get('recommendations')

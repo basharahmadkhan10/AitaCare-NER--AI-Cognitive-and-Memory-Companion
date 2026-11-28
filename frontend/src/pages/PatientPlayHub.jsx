@@ -3,12 +3,15 @@ import {
   ArrowLeft,
   Bell,
   BookOpen,
+  CheckCircle2,
   Clock,
   Compass,
   Gamepad2,
   Heart,
+  Lock,
   Music,
   PhoneCall,
+  Play,
   Sparkles,
   Users,
   Volume2,
@@ -34,6 +37,9 @@ function formatCurrentTimeAMPM() {
 export default function PatientPlayHub() {
   const { patient, gamePack, refreshPatientData, refreshPendingCount } = useAuth();
   const [activeGame, setActiveGame] = useState(null);
+  const [roundResults, setRoundResults] = useState({});
+  const [stepTransition, setStepTransition] = useState(null);
+  const [submittingFull, setSubmittingFull] = useState(false);
   const [lastResult, setLastResult] = useState(null);
   const [showMemoryBook, setShowMemoryBook] = useState(false);
   const [showCalmModal, setShowCalmModal] = useState(false);
@@ -139,29 +145,104 @@ export default function PatientPlayHub() {
     [speakReminder]
   );
 
+  const trainingSequence = useMemo(() => {
+    const seq = ['culture'];
+    if (familyCards.length > 0) seq.push('family');
+    seq.push('routine', 'pattern');
+    return seq;
+  }, [familyCards.length]);
+
+  const gameMeta = useMemo(
+    () => ({
+      culture: { title: labels.cultureGameTitle, icon: Compass, type: 'ner_culture' },
+      family: { title: labels.familyGameTitle, icon: Users, type: 'family_recognition' },
+      routine: { title: labels.routineGameTitle, icon: Clock, type: 'daily_routine' },
+      pattern: { title: labels.patternGameTitle, icon: Music, type: 'folk_pattern' },
+    }),
+    [labels]
+  );
+
+  const nextPendingGame = useMemo(
+    () => trainingSequence.find((key) => !roundResults[key]) || trainingSequence[0],
+    [trainingSequence, roundResults]
+  );
+
   const handleGameComplete = useCallback(
     async (payload) => {
+      const finishedKey = activeGame;
       setActiveGame(null);
-      const res = await submitGameSessionSmart(payload);
+      if (!finishedKey) return;
+
+      const updatedResults = { ...roundResults, [finishedKey]: payload };
+      setRoundResults(updatedResults);
+
+      const remainingGame = trainingSequence.find((k) => !updatedResults[k]);
+      if (remainingGame) {
+        setStepTransition({
+          finishedKey,
+          finishedScore: payload.accuracy_pct,
+          completedCount: Object.keys(updatedResults).length,
+          totalCount: trainingSequence.length,
+          nextKey: remainingGame,
+        });
+        return;
+      }
+
+      // All mandatory games completed — compute combined fair average across all domains
+      setStepTransition(null);
+      setSubmittingFull(true);
+      const allPayloads = trainingSequence.map((k) => updatedResults[k]);
+      const avgAccuracy = Math.round(
+        allPayloads.reduce((acc, item) => acc + Number(item.accuracy_pct || 0), 0) / allPayloads.length
+      );
+      const avgReactionMs = Math.round(
+        allPayloads.reduce((acc, item) => acc + Number(item.avg_reaction_ms || 4000), 0) / allPayloads.length
+      );
+      const maxWrong = Math.max(...allPayloads.map((item) => Number(item.consecutive_wrong || 0)));
+      const totalHints = allPayloads.reduce((acc, item) => acc + Number(item.hints_used || 0), 0);
+      const anyFatigue = allPayloads.some((item) => Boolean(item.fatigue_reported));
+
+      const domainScores = {};
+      trainingSequence.forEach((k) => {
+        domainScores[gameMeta[k].type] = Math.round(Number(updatedResults[k].accuracy_pct || 0));
+      });
+
+      const combinedPayload = {
+        game_type: 'full_cognitive_training',
+        accuracy_pct: avgAccuracy,
+        avg_reaction_ms: avgReactionMs,
+        consecutive_wrong: maxWrong,
+        hints_used: totalHints,
+        fatigue_reported: anyFatigue,
+        difficulty_played: difficulty,
+        domain_scores: domainScores,
+      };
+
+      const res = await submitGameSessionSmart(combinedPayload);
+      setSubmittingFull(false);
+      setRoundResults({});
       await refreshPendingCount();
+
       if (res.queuedOffline) {
         setLastResult({
           offline: true,
-          accuracy_pct: payload.accuracy_pct,
-          message: 'Saved offline safely! Will sync to AI & family alerts when internet returns.',
+          accuracy_pct: avgAccuracy,
+          domain_scores: domainScores,
+          message: 'All 4 domains saved offline safely! Will sync to AI & family alerts when internet returns.',
         });
       } else {
         setLastResult({
           offline: false,
-          accuracy_pct: payload.accuracy_pct,
-          avg_reaction_sec: ((payload.avg_reaction_ms || 4000) / 1000).toFixed(1),
+          accuracy_pct: avgAccuracy,
+          domain_scores: domainScores,
+          avg_reaction_sec: (avgReactionMs / 1000).toFixed(1),
           ai_decision: res.data.ai_decision,
           alert_sent: res.data.alert_sent,
         });
         refreshPatientData();
       }
     },
-    [refreshPatientData, refreshPendingCount]
+    [activeGame, difficulty, gameMeta, refreshPatientData, refreshPendingCount, roundResults, trainingSequence]
   );
 
   if (!patient) {
@@ -373,25 +454,36 @@ export default function PatientPlayHub() {
           {lastResult.offline ? (
             <p style={{ margin: 0 }}>{lastResult.message}</p>
           ) : (
-            <div className="grid-3" style={{ gap: 12 }}>
-              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Response &amp; Level</div>
-                <div style={{ fontWeight: 700, marginTop: 2 }}>
-                  {lastResult.avg_reaction_sec}s / question • Next Level {lastResult.ai_decision?.next_difficulty}/5
+            <div>
+              <div className="grid-3" style={{ gap: 12 }}>
+                <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Response &amp; Level</div>
+                  <div style={{ fontWeight: 700, marginTop: 2 }}>
+                    {lastResult.avg_reaction_sec}s / question • Next Level {lastResult.ai_decision?.next_difficulty}/5
+                  </div>
+                </div>
+                <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>3-Test Evaluation</div>
+                  <div style={{ fontWeight: 700, marginTop: 2 }}>
+                    {lastResult.ai_decision?.updated_criticality_tier || 'Evaluating'} • {lastResult.ai_decision?.day_wise_summary?.trend_label || 'Baseline'}
+                  </div>
+                </div>
+                <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Next Care Step</div>
+                  <div style={{ fontSize: '0.88rem', marginTop: 2 }}>
+                    {lastResult.ai_decision?.retest_decision?.reason}
+                  </div>
                 </div>
               </div>
-              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Day-Wise Trend</div>
-                <div style={{ fontWeight: 700, marginTop: 2 }}>
-                  {lastResult.ai_decision?.day_wise_summary?.trend_label || 'Baseline'} ({lastResult.ai_decision?.day_wise_summary?.active_days || 1} day(s))
+              {lastResult.domain_scores && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  {Object.entries(lastResult.domain_scores).map(([domain, score]) => (
+                    <span key={domain} className="badge" style={{ background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text)' }}>
+                      {domain.replace('_', ' ').replace(/\b\w/g, (l) => l.toUpperCase())}: <strong>{score}%</strong>
+                    </span>
+                  ))}
                 </div>
-              </div>
-              <div style={{ background: 'var(--surface)', padding: 12, borderRadius: 10, border: '1px solid var(--border)' }}>
-                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Next Care Step</div>
-                <div style={{ fontSize: '0.88rem', marginTop: 2 }}>
-                  {lastResult.ai_decision?.retest_decision?.reason}
-                </div>
-              </div>
+              )}
             </div>
           )}
           {lastResult.alert_sent && (
@@ -446,7 +538,37 @@ export default function PatientPlayHub() {
         </div>
       )}
 
-      {activeGame ? (
+      {stepTransition ? (
+        <div className="card" style={{ textAlign: 'center', padding: 32, borderColor: 'var(--primary)', marginBottom: 20 }}>
+          <CheckCircle2 size={44} color="#10b981" style={{ marginBottom: 10 }} />
+          <h2 style={{ margin: '0 0 8px' }}>
+            Step {stepTransition.completedCount} of {stepTransition.totalCount} Complete! ({stepTransition.finishedScore}% Recall)
+          </h2>
+          <p style={{ color: 'var(--muted)', maxWidth: 520, margin: '0 auto 20px' }}>
+            Great job! Complete all {stepTransition.totalCount} guided activities so the AI can calculate your fair combined cognitive score.
+          </p>
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={() => {
+                const next = stepTransition.nextKey;
+                setStepTransition(null);
+                setActiveGame(next);
+              }}
+            >
+              <Play size={18} /> Continue to Step {stepTransition.completedCount + 1}: {gameMeta[stepTransition.nextKey]?.title}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-lg"
+              onClick={() => setStepTransition(null)}
+            >
+              Pause for Rest
+            </button>
+          </div>
+        </div>
+      ) : activeGame ? (
         <div className="card">
           <button
             type="button"
@@ -506,50 +628,79 @@ export default function PatientPlayHub() {
       ) : (
         <div className="grid-2">
           <div className="card">
-            <h2 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Gamepad2 size={22} color="var(--primary)" /> {labels.gamesHeading}
-            </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <button
-                type="button"
-                className="option-card"
-                onClick={() => setActiveGame('culture')}
-              >
-                <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
-                  <Compass size={18} />
-                </span>
-                <span>{labels.cultureGameTitle}</span>
-              </button>
-              <button
-                type="button"
-                className="option-card"
-                onClick={() => setActiveGame('family')}
-              >
-                <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
-                  <Users size={18} />
-                </span>
-                <span>{labels.familyGameTitle}</span>
-              </button>
-              <button
-                type="button"
-                className="option-card"
-                onClick={() => setActiveGame('routine')}
-              >
-                <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
-                  <Clock size={18} />
-                </span>
-                <span>{labels.routineGameTitle}</span>
-              </button>
-              <button
-                type="button"
-                className="option-card"
-                onClick={() => setActiveGame('pattern')}
-              >
-                <span className="option-badge" style={{ background: 'var(--bg-subtle)', color: 'var(--primary-dark)', borderColor: 'transparent' }}>
-                  <Music size={18} />
-                </span>
-                <span>{labels.patternGameTitle}</span>
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Gamepad2 size={22} color="var(--primary)" /> {labels.gamesHeading}
+              </h2>
+              <span className="badge badge-mild">
+                {Object.keys(roundResults).length} / {trainingSequence.length} Done
+              </span>
+            </div>
+
+            <p style={{ color: 'var(--muted)', fontSize: '0.9rem', marginTop: 0, marginBottom: 14 }}>
+              All {trainingSequence.length} domains are played in order for a fair combined cognitive assessment.
+            </p>
+
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              style={{ width: '100%', marginBottom: 16, justifyContent: 'center' }}
+              disabled={submittingFull}
+              onClick={() => setActiveGame(nextPendingGame)}
+            >
+              <Play size={18} />{' '}
+              {submittingFull
+                ? 'Calculating Combined AI Score...'
+                : Object.keys(roundResults).length === 0
+                ? `Start Daily Training (1 of ${trainingSequence.length})`
+                : `Resume Step ${trainingSequence.indexOf(nextPendingGame) + 1} of ${trainingSequence.length}: ${gameMeta[nextPendingGame]?.title}`}
+            </button>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {trainingSequence.map((key, idx) => {
+                const meta = gameMeta[key];
+                const Icon = meta.icon;
+                const donePayload = roundResults[key];
+                const isNext = key === nextPendingGame;
+                const isLocked = !donePayload && !isNext;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="option-card"
+                    disabled={isLocked || Boolean(donePayload)}
+                    style={{
+                      opacity: isLocked ? 0.55 : 1,
+                      cursor: isNext ? 'pointer' : 'default',
+                      borderColor: isNext ? 'var(--primary)' : donePayload ? '#10b981' : 'var(--border)',
+                      justifyContent: 'space-between',
+                    }}
+                    onClick={() => isNext && setActiveGame(key)}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span
+                        className="option-badge"
+                        style={{
+                          background: donePayload ? '#ecfdf5' : 'var(--bg-subtle)',
+                          color: donePayload ? '#059669' : 'var(--primary-dark)',
+                          borderColor: 'transparent',
+                        }}
+                      >
+                        {donePayload ? <CheckCircle2 size={18} /> : isLocked ? <Lock size={16} /> : <Icon size={18} />}
+                      </span>
+                      <div style={{ textAlign: 'left' }}>
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--muted)' }}>
+                          STEP {idx + 1} OF {trainingSequence.length}
+                        </div>
+                        <div>{meta.title}</div>
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: donePayload ? '#059669' : isNext ? 'var(--primary)' : 'var(--muted)' }}>
+                      {donePayload ? `${donePayload.accuracy_pct}% ✓` : isNext ? 'Next ▶' : 'Locked'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
