@@ -20,13 +20,25 @@ from .mailtrap_service import send_family_alert
 
 @api_view(['GET'])
 def health_check(request):
-    db = mongo_manager.get_db()
-    return Response({
-        'status': 'ok',
-        'service': 'NER Dementia Care AI Platform',
-        'mongodb_atlas_connected': mongo_manager.is_atlas,
-        'storage_mode': 'mongodb_atlas' if mongo_manager.is_atlas else 'local_fallback',
-    })
+    try:
+        db = mongo_manager.get_db()
+        db.command('ping')
+        return Response({
+            'status': 'ok',
+            'service': 'NER Dementia Care AI Platform',
+            'mongodb_atlas_connected': True,
+            'storage_mode': 'mongodb_atlas',
+        })
+    except Exception as exc:
+        return Response(
+            {
+                'status': 'error',
+                'service': 'NER Dementia Care AI Platform',
+                'mongodb_atlas_connected': False,
+                'error': str(exc),
+            },
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 
 @api_view(['POST'])
