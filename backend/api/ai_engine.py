@@ -37,8 +37,8 @@ def _call_gemini_json(prompt: str) -> Optional[Dict[str, Any]]:
         return None
 
     models_to_try = [primary_model]
-    if primary_model != 'gemini-2.0-flash-lite':
-        models_to_try.append('gemini-2.0-flash-lite')
+    if primary_model != 'gemini-3.5-flash-lite':
+        models_to_try.append('gemini-3.5-flash-lite')
 
     body = json.dumps({
         'contents': [{'parts': [{'text': prompt}]}],
